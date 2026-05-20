@@ -54,6 +54,9 @@ type Organ = {
   title: string;
   description: string;
   color: string;
+  competenciasVisible?: boolean;
+  competenciasTitle?: string;
+  competenciasText?: string;
   members: OrganMember[];
 };
 
@@ -419,6 +422,8 @@ function OrganCard({
   onMemberEdit,
   onMemberDelete,
   onMemberAdd,
+  onSave,
+  saving,
 }: {
   organ: Organ;
   organIndex: number;
@@ -427,6 +432,8 @@ function OrganCard({
   onMemberEdit: (organIdx: number, memberIdx: number) => void;
   onMemberDelete: (organIdx: number, memberIdx: number) => void;
   onMemberAdd: (organIdx: number) => void;
+  onSave: () => void;
+  saving: boolean;
 }) {
   const [open, setOpen] = useState(organIndex === 0);
 
@@ -533,6 +540,61 @@ function OrganCard({
                   minRows={2}
                   InputProps={{ sx: { borderRadius: 2 } }}
                 />
+              </Grid>
+            </Grid>
+          </Stack>
+
+          <Divider sx={{ mb: 3 }} />
+
+          <Stack spacing={2} sx={{ mb: 4 }}>
+            <Stack direction="row" justifyContent="space-between" alignItems="center">
+              <Typography variant="overline" sx={{ fontWeight: 800, color: '#94a3b8', letterSpacing: 1.5 }}>Competências e Mandato</Typography>
+              <FormControlLabel
+                control={
+                  <Switch
+                    size="small"
+                    checked={organ.competenciasVisible !== false}
+                    onChange={e => onOrganChange(organIndex, { ...organ, competenciasVisible: e.target.checked })}
+                  />
+                }
+                label={<Typography variant="caption" sx={{ fontWeight: 600, color: '#64748b' }}>{organ.competenciasVisible !== false ? 'Visível' : 'Oculto'}</Typography>}
+                labelPlacement="start"
+              />
+            </Stack>
+            <Grid container spacing={2}>
+              <Grid size={{ xs: 12 }}>
+                <TextField
+                  label="Título do Cartão"
+                  value={organ.competenciasTitle || ''}
+                  onChange={e => onOrganChange(organIndex, { ...organ, competenciasTitle: e.target.value })}
+                  fullWidth
+                  placeholder="Competências e Mandato"
+                  InputProps={{ sx: { borderRadius: 2 } }}
+                />
+              </Grid>
+              <Grid size={{ xs: 12 }}>
+                <TextField
+                  label="Texto do Cartão"
+                  value={organ.competenciasText || ''}
+                  onChange={e => onOrganChange(organIndex, { ...organ, competenciasText: e.target.value })}
+                  fullWidth
+                  multiline
+                  minRows={4}
+                  placeholder="Os membros deste órgão foram nomeados para o mandato 2024-2027..."
+                  InputProps={{ sx: { borderRadius: 2 } }}
+                />
+              </Grid>
+              <Grid size={{ xs: 12 }}>
+                <Button
+                  variant="contained"
+                  disableElevation
+                  startIcon={saving ? <CircularProgress size={14} color="inherit" /> : <Save size={14} />}
+                  onClick={onSave}
+                  disabled={saving}
+                  sx={{ borderRadius: 2, textTransform: 'none', fontWeight: 700, bgcolor: organ.color, '&:hover': { bgcolor: organ.color, opacity: 0.9 } }}
+                >
+                  {saving ? 'A guardar...' : 'Guardar Competências'}
+                </Button>
               </Grid>
             </Grid>
           </Stack>
@@ -834,6 +896,8 @@ export default function OrgaosSociaisEditor() {
             onMemberEdit={handleOpenMemberEdit}
             onMemberDelete={deleteMember}
             onMemberAdd={organIdx => handleOpenMemberEdit(organIdx, null)}
+            onSave={handleSave}
+            saving={saving}
           />
         ))}
       </Stack>

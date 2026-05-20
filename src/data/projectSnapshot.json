@@ -1,17 +1,17 @@
 {
-  "generatedAt": "2026-04-20T02:21:52.668Z",
+  "generatedAt": "2026-05-20T12:53:54.815Z",
   "sourceRoot": "src",
-  "totalFiles": 62,
+  "totalFiles": 66,
   "sections": [
     {
       "id": "pages",
       "label": "Pages",
       "relativePath": "src/pages",
-      "totalFiles": 33,
+      "totalFiles": 34,
       "groups": [
         {
           "name": "Governance",
-          "fileCount": 23,
+          "fileCount": 24,
           "sampleFiles": [
             "Governance/AnnualReports.tsx",
             "Governance/Biography.tsx",
@@ -91,7 +91,7 @@
       "id": "components",
       "label": "Components",
       "relativePath": "src/components",
-      "totalFiles": 6,
+      "totalFiles": 8,
       "groups": [
         {
           "name": "Common",
@@ -110,6 +110,20 @@
             "Auth/index.ts",
             "Auth/ProtectedRoute.tsx"
           ]
+        },
+        {
+          "name": "root",
+          "fileCount": 1,
+          "sampleFiles": [
+            "ExportPdfButton.tsx"
+          ]
+        },
+        {
+          "name": "Market",
+          "fileCount": 1,
+          "sampleFiles": [
+            "Market/MarketHistoryModal.tsx"
+          ]
         }
       ],
       "samples": [
@@ -118,7 +132,9 @@
         "Common/DetailModal.tsx",
         "Common/FilePreviewDialog.tsx",
         "Common/Footer/index.tsx",
-        "Common/MarkdownRenderer.tsx"
+        "Common/MarkdownRenderer.tsx",
+        "ExportPdfButton.tsx",
+        "Market/MarketHistoryModal.tsx"
       ]
     },
     {
@@ -241,18 +257,20 @@
       "id": "utils",
       "label": "Utils",
       "relativePath": "src/utils",
-      "totalFiles": 1,
+      "totalFiles": 2,
       "groups": [
         {
           "name": "root",
-          "fileCount": 1,
+          "fileCount": 2,
           "sampleFiles": [
-            "idb.ts"
+            "idb.ts",
+            "reportPdfExport.ts"
           ]
         }
       ],
       "samples": [
-        "idb.ts"
+        "idb.ts",
+        "reportPdfExport.ts"
       ]
     }
   ]

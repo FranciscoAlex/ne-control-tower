@@ -90,6 +90,8 @@ function AssemblyCard({
   const [msg, setMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [newAgendaItem, setNewAgendaItem] = useState('');
+  const [replacingDocIdx, setReplacingDocIdx] = useState<number | null>(null);
+  const [pickerSearch, setPickerSearch] = useState('');
 
   useEffect(() => { setDraft(assembly); }, [assembly]);
 
@@ -127,21 +129,62 @@ function AssemblyCard({
 
   const handleAddDocFromPicker = async (f: { url: string; name: string; sizeBytes?: string }) => {
     const newDoc = { title: f.name, documentUrl: f.url, documentType: 'PDF', fileSizeLabel: fmtBytes(f.sizeBytes) };
-    if (assembly.id) {
-      try {
-        const res = await fetch(`${API_BASE}/general-assemblies/${assembly.id}/documents`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(newDoc),
+    if (replacingDocIdx !== null) {
+      const docToReplace = draft.documents[replacingDocIdx];
+      if (assembly.id) {
+        try {
+          if (docToReplace.id) {
+            await fetch(`${API_BASE}/general-assemblies/documents/${docToReplace.id}`, { method: 'DELETE' });
+          }
+          const res = await fetch(`${API_BASE}/general-assemblies/${assembly.id}/documents`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(newDoc),
+          });
+          if (!res.ok) throw new Error();
+          const saved: Document = await res.json();
+          setDraft(p => {
+            const newDocs = [...p.documents];
+            newDocs[replacingDocIdx] = saved;
+            return { ...p, documents: newDocs };
+          });
+        } catch { setMsg({ type: 'error', text: 'Erro ao trocar documento.' }); }
+      } else {
+        setDraft(p => {
+          const newDocs = [...p.documents];
+          newDocs[replacingDocIdx] = newDoc;
+          return { ...p, documents: newDocs };
         });
-        if (!res.ok) throw new Error();
-        const saved: Document = await res.json();
-        setDraft(p => ({ ...p, documents: [...p.documents, saved] }));
-      } catch { setMsg({ type: 'error', text: 'Erro ao adicionar documento.' }); }
+      }
     } else {
-      setDraft(p => ({ ...p, documents: [...p.documents, newDoc] }));
+      if (assembly.id) {
+        try {
+          const res = await fetch(`${API_BASE}/general-assemblies/${assembly.id}/documents`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(newDoc),
+          });
+          if (!res.ok) throw new Error();
+          const saved: Document = await res.json();
+          setDraft(p => ({ ...p, documents: [...p.documents, saved] }));
+        } catch { setMsg({ type: 'error', text: 'Erro ao adicionar documento.' }); }
+      } else {
+        setDraft(p => ({ ...p, documents: [...p.documents, newDoc] }));
+      }
     }
     setPickerOpen(false);
+  };
+
+  const openPickerForAdd = () => {
+    setReplacingDocIdx(null);
+    setPickerSearch('');
+    setPickerOpen(true);
+  };
+
+  const openPickerForReplace = (idx: number, docTitle: string) => {
+    setReplacingDocIdx(idx);
+    setPickerSearch(docTitle);
+    setPickerOpen(true);
   };
 
   const handleDeleteDoc = async (docId: number | undefined, idx: number) => {
@@ -287,11 +330,20 @@ function AssemblyCard({
                   <Typography variant="body2" sx={{ fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{doc.title}</Typography>
                   <Typography variant="caption" sx={{ color: '#64748b' }}>{doc.documentType}{doc.fileSizeLabel ? ` · ${doc.fileSizeLabel}` : ''}</Typography>
                 </Box>
-                <Tooltip title="Remover">
-                  <IconButton size="small" color="error" onClick={() => handleDeleteDoc(doc.id, idx)} sx={{ bgcolor: '#fff1f2', '&:hover': { bgcolor: '#ffe4e6' } }}>
-                    <X size={13} />
-                  </IconButton>
-                </Tooltip>
+                <Stack direction="row" spacing={0.5}>
+                  <Button
+                    size="small"
+                    onClick={() => openPickerForReplace(idx, doc.title)}
+                    sx={{ textTransform: 'none', minWidth: 0, px: 1, fontSize: '0.75rem', fontWeight: 700, borderRadius: 2 }}
+                  >
+                    Trocar
+                  </Button>
+                  <Tooltip title="Remover">
+                    <IconButton size="small" color="error" onClick={() => handleDeleteDoc(doc.id, idx)} sx={{ bgcolor: '#fff1f2', '&:hover': { bgcolor: '#ffe4e6' } }}>
+                      <X size={13} />
+                    </IconButton>
+                  </Tooltip>
+                </Stack>
               </Stack>
             ))}
             {draft.documents.length === 0 && (
@@ -301,7 +353,7 @@ function AssemblyCard({
               size="small"
               variant="outlined"
               startIcon={<Upload size={13} />}
-              onClick={() => setPickerOpen(true)}
+              onClick={openPickerForAdd}
               sx={{ borderRadius: 2, textTransform: 'none', borderStyle: 'dashed', color: '#64748b', borderColor: '#cbd5e1', alignSelf: 'flex-start', mt: 0.5 }}
             >
               Biblioteca
@@ -310,6 +362,7 @@ function AssemblyCard({
               open={pickerOpen}
               onClose={() => setPickerOpen(false)}
               onSelect={handleAddDocFromPicker}
+              initialSearch={pickerSearch}
             />
           </Stack>
 

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Alert,
   Box,
@@ -11,6 +11,19 @@ import {
   Typography,
 } from '@mui/material';
 import { Save } from 'lucide-react';
+import {
+  Editor,
+  BtnBold,
+  BtnItalic,
+  BtnUnderline,
+  BtnStrikeThrough,
+  Separator,
+  BtnNumberedList,
+  BtnBulletList,
+  BtnClearFormatting,
+  HtmlButton,
+  Toolbar,
+} from 'react-simple-wysiwyg';
 import PageUrlBanner from './PageUrlBanner';
 import SharedFilePicker from './SharedFilePicker';
 
@@ -211,15 +224,43 @@ export default function CeoMessageEditor() {
             fullWidth
             helperText='Aparece em itálico entre aspas. Não inclua as aspas — são adicionadas automaticamente.'
           />
-          <TextField
-            label="Corpo da Mensagem"
-            value={data.bodyText}
-            onChange={handle('bodyText')}
-            multiline
-            minRows={4}
-            fullWidth
-            helperText='Parágrafo principal exibido abaixo da citação.'
-          />
+          <Box>
+            <Typography variant="caption" sx={{ color: 'text.secondary', mb: 0.5, display: 'block' }}>
+              Corpo da Mensagem
+            </Typography>
+            <Box
+              sx={{
+                border: '1px solid #cbd5e1',
+                borderRadius: 1,
+                '&:focus-within': { borderColor: 'primary.main', boxShadow: '0 0 0 2px rgba(22,73,147,0.15)' },
+                '& .rsw-editor': { minHeight: 160, fontFamily: 'inherit', fontSize: '0.95rem', lineHeight: 1.7 },
+                '& .rsw-toolbar': { borderBottom: '1px solid #e2e8f0', bgcolor: '#f8fafc', borderRadius: '4px 4px 0 0' },
+                '& .rsw-ce': { p: '12px 14px', outline: 'none' },
+                '& .rsw-ce p': { mt: 0, mb: '0.75em' },
+              }}
+            >
+              <Editor
+                value={data.bodyText}
+                onChange={(e) => setData(prev => ({ ...prev, bodyText: e.target.value }))}
+              >
+                <Toolbar>
+                  <BtnBold />
+                  <BtnItalic />
+                  <BtnUnderline />
+                  <BtnStrikeThrough />
+                  <Separator />
+                  <BtnNumberedList />
+                  <BtnBulletList />
+                  <Separator />
+                  <BtnClearFormatting />
+                  <HtmlButton />
+                </Toolbar>
+              </Editor>
+            </Box>
+            <Typography variant="caption" sx={{ color: 'text.secondary', mt: 0.5, display: 'block' }}>
+              Use a barra de ferramentas para negrito, itálico, listas e parágrafos separados.
+            </Typography>
+          </Box>
         </Stack>
       </Paper>
 

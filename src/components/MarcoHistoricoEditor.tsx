@@ -307,6 +307,7 @@ function MilestoneEditDialog({
 }
 
 // ── Main editor ───────────────────────────────────────────────────────────────
+// ── Main editor ───────────────────────────────────────────────────────────────
 export default function MarcoHistoricoEditor() {
   const [milestones, setMilestones] = useState<Milestone[]>([]);
   const [loading, setLoading] = useState(true);
@@ -316,6 +317,11 @@ export default function MarcoHistoricoEditor() {
   const [dragIdx, setDragIdx] = useState<number | null>(null);
   const [dragOverIdx, setDragOverIdx] = useState<number | null>(null);
   const dragJustFinished = { current: false };
+
+  // Global Page Titles State
+  const [jornadaLabel, setJornadaLabel] = useState('A NOSSA JORNADA');
+  const [historiaTitle, setHistoriaTitle] = useState('A Nossa História');
+  const [updatingTitles, setUpdatingTitles] = useState(false);
 
   const handleDrop = async (toIdx: number) => {
     if (dragIdx === null || dragIdx === toIdx) { setDragIdx(null); setDragOverIdx(null); return; }
@@ -342,11 +348,48 @@ export default function MarcoHistoricoEditor() {
   };
 
   const load = async () => {
-    try { setLoading(true); const r = await fetch(`${API_BASE}/historical-milestones`); const d = await r.json(); setMilestones(Array.isArray(d) ? d : []); }
-    catch { setMsg({ type: 'error', text: 'Erro ao carregar.' }); }
+    try { 
+      setLoading(true); 
+      const [milestonesRes, whoRes] = await Promise.all([
+        fetch(`${API_BASE}/historical-milestones`),
+        fetch(`${API_BASE}/about/who-we-are`)
+      ]);
+      
+      const milestonesData = await milestonesRes.json();
+      setMilestones(Array.isArray(milestonesData) ? milestonesData : []);
+      
+      const whoData = await whoRes.json();
+      setJornadaLabel(whoData.nossaJornadaLabel || 'A NOSSA JORNADA');
+      setHistoriaTitle(whoData.nossaHistoriaTitle || 'A Nossa História');
+    }
+    catch { setMsg({ type: 'error', text: 'Erro ao carregar dados.' }); }
     finally { setLoading(false); }
   };
+
   useEffect(() => { load(); }, []);
+
+  const handleUpdateGlobalTitles = async () => {
+    try {
+      setUpdatingTitles(true);
+      const currentWho = await (await fetch(`${API_BASE}/about/who-we-are`)).json();
+      const payload = {
+        ...currentWho,
+        nossaJornadaLabel: jornadaLabel,
+        nossaHistoriaTitle: historiaTitle,
+      };
+      const res = await fetch(`${API_BASE}/about/who-we-are`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) throw new Error();
+      setMsg({ type: 'success', text: 'Títulos actualizados com sucesso.' });
+    } catch {
+      setMsg({ type: 'error', text: 'Erro ao actualizar títulos.' });
+    } finally {
+      setUpdatingTitles(false);
+    }
+  };
 
   const handleCreate = async (m: Milestone) => {
     const r = await fetch(`${API_BASE}/historical-milestones`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(m) });
@@ -372,6 +415,47 @@ export default function MarcoHistoricoEditor() {
 
   return (
     <Box sx={{ pb: 6 }}>
+      {/* Global Titles Editor */}
+      <Paper sx={{ p: 4, mb: 4, borderRadius: 4, border: '1px solid #e2e8f0' }}>
+        <Typography variant="subtitle2" sx={{ fontWeight: 800, color: '#1e293b', mb: 3, display: 'flex', alignItems: 'center', gap: 1 }}>
+          <Pencil size={16} /> Configuração de Títulos da Página
+        </Typography>
+        <Grid container spacing={3} alignItems="flex-end">
+          <Grid item xs={12} md={5}>
+            <TextField
+              fullWidth
+              label="Label da Jornada (Eyebrow)"
+              value={jornadaLabel}
+              onChange={(e) => setJornadaLabel(e.target.value)}
+              placeholder="A NOSSA JORNADA"
+              size="small"
+            />
+          </Grid>
+          <Grid item xs={12} md={5}>
+            <TextField
+              fullWidth
+              label="Título da História"
+              value={historiaTitle}
+              onChange={(e) => setHistoriaTitle(e.target.value)}
+              placeholder="A Nossa História"
+              size="small"
+            />
+          </Grid>
+          <Grid item xs={12} md={2}>
+            <Button
+              fullWidth
+              variant="contained"
+              onClick={handleUpdateGlobalTitles}
+              disabled={updatingTitles}
+              startIcon={updatingTitles ? <CircularProgress size={16} color="inherit" /> : <Check size={16} />}
+              sx={{ borderRadius: 2, height: 40, fontWeight: 700, textTransform: 'none' }}
+            >
+              Actualizar
+            </Button>
+          </Grid>
+        </Grid>
+      </Paper>
+
       <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 3 }}>
         <Typography variant="body2" sx={{ color: '#64748b' }}>Timeline da história institucional da ENSA. Clique num marco para editar.</Typography>
         <Button variant="contained" startIcon={<Plus size={16} />} onClick={() => setShowNew(true)} sx={{ borderRadius: 3, fontWeight: 700, textTransform: 'none' }}>
@@ -391,7 +475,7 @@ export default function MarcoHistoricoEditor() {
       ) : (
         <Grid container spacing={2}>
           {milestones.map((m, idx) => (
-            <Grid key={m.id} size={{ xs: 12, sm: 6, md: 4 }}>
+            <Grid key={m.id} item xs={12} sm={6} md={4}>
               <Box sx={{ position: 'relative', height: '100%' }}>
                 <MilestoneGridCard
                   item={m}

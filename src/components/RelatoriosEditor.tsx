@@ -496,6 +496,7 @@ function GovReportCard({ item, onSave, onDelete }: {
 function NewStatementForm({ onSubmit, onCancel, defaultType }: { onSubmit: (i: FinancialStatement) => Promise<void>; onCancel: () => void; defaultType?: string }) {
   const [data, setData] = useState<FinancialStatement>({ year: new Date().getFullYear(), title: '', documentUrl: '', statementType: defaultType || 'Relatório Anual', language: 'PT' });
   const [saving, setSaving] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [err, setErr] = useState('');
   const submit = async () => {
     if (!data.title.trim()) { setErr('Título obrigatório.'); return; }
@@ -515,6 +516,35 @@ function NewStatementForm({ onSubmit, onCancel, defaultType }: { onSubmit: (i: F
             {LANGUAGES.map(l => <option key={l} value={l}>{l}</option>)}
           </TextField>
         </Stack>
+        {/* File picker */}
+        {data.documentUrl ? (
+          <Stack direction="row" alignItems="center" spacing={0.5} sx={{ bgcolor: '#f0fdf4', borderRadius: 2, px: 1.5, py: 0.75, border: '1px solid #bbf7d0' }}>
+            <FileText size={14} color="#16a34a" />
+            <Typography variant="caption" sx={{ fontWeight: 600, color: '#166534', flex: 1 }}>
+              {data.documentUrl.split('/').pop() || data.documentUrl}
+            </Typography>
+            <Tooltip title="Remover documento">
+              <IconButton size="small" onClick={() => setData(p => ({ ...p, documentUrl: '' }))} sx={{ p: 0.25 }}>
+                <X size={13} />
+              </IconButton>
+            </Tooltip>
+          </Stack>
+        ) : null}
+        <Button
+          size="small"
+          variant="outlined"
+          startIcon={<Upload size={13} />}
+          onClick={() => setPickerOpen(true)}
+          sx={{ borderRadius: 2, textTransform: 'none', borderStyle: 'dashed', color: '#164993', borderColor: '#164993', alignSelf: 'flex-start' }}
+        >
+          {data.documentUrl ? 'Substituir ficheiro' : 'Anexar ficheiro (PDF, etc.)'}
+        </Button>
+        <SharedFilePicker
+          open={pickerOpen}
+          onClose={() => setPickerOpen(false)}
+          onSelect={f => { setData(p => ({ ...p, documentUrl: f.url })); setPickerOpen(false); }}
+          title="Selecionar Ficheiro do Relatório"
+        />
         {err && <Alert severity="error" sx={{ borderRadius: 2 }}>{err}</Alert>}
         <Stack direction="row" spacing={1}>
           <Button variant="contained" onClick={submit} disabled={saving || !data.title.trim()} startIcon={saving ? <CircularProgress size={13} /> : <Check size={13} />} sx={{ borderRadius: 2, textTransform: 'none', fontWeight: 700 }}>Criar</Button>
@@ -528,6 +558,7 @@ function NewStatementForm({ onSubmit, onCancel, defaultType }: { onSubmit: (i: F
 function NewGovReportForm({ onSubmit, onCancel }: { onSubmit: (i: GovernanceReport) => Promise<void>; onCancel: () => void }) {
   const [data, setData] = useState<GovernanceReport>({ reportYear: new Date().getFullYear(), title: '', documentUrl: '', language: 'PT' });
   const [saving, setSaving] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [err, setErr] = useState('');
   const submit = async () => {
     if (!data.title.trim()) { setErr('Título obrigatório.'); return; }
@@ -544,6 +575,35 @@ function NewGovReportForm({ onSubmit, onCancel }: { onSubmit: (i: GovernanceRepo
             {LANGUAGES.map(l => <option key={l} value={l}>{l}</option>)}
           </TextField>
         </Stack>
+        {/* File picker */}
+        {data.documentUrl ? (
+          <Stack direction="row" alignItems="center" spacing={0.5} sx={{ bgcolor: '#f5f3ff', borderRadius: 2, px: 1.5, py: 0.75, border: '1px solid #ddd6fe' }}>
+            <FileText size={14} color="#7c3aed" />
+            <Typography variant="caption" sx={{ fontWeight: 600, color: '#5b21b6', flex: 1 }}>
+              {data.documentUrl.split('/').pop() || data.documentUrl}
+            </Typography>
+            <Tooltip title="Remover documento">
+              <IconButton size="small" onClick={() => setData(p => ({ ...p, documentUrl: '' }))} sx={{ p: 0.25 }}>
+                <X size={13} />
+              </IconButton>
+            </Tooltip>
+          </Stack>
+        ) : null}
+        <Button
+          size="small"
+          variant="outlined"
+          startIcon={<Upload size={13} />}
+          onClick={() => setPickerOpen(true)}
+          sx={{ borderRadius: 2, textTransform: 'none', borderStyle: 'dashed', color: '#7c3aed', borderColor: '#7c3aed', alignSelf: 'flex-start' }}
+        >
+          {data.documentUrl ? 'Substituir ficheiro' : 'Anexar ficheiro (PDF, etc.)'}
+        </Button>
+        <SharedFilePicker
+          open={pickerOpen}
+          onClose={() => setPickerOpen(false)}
+          onSelect={f => { setData(p => ({ ...p, documentUrl: f.url })); setPickerOpen(false); }}
+          title="Selecionar Ficheiro do Relatório"
+        />
         {err && <Alert severity="error" sx={{ borderRadius: 2 }}>{err}</Alert>}
         <Stack direction="row" spacing={1}>
           <Button variant="contained" onClick={submit} disabled={saving || !data.title.trim()} sx={{ borderRadius: 2, textTransform: 'none', fontWeight: 700, bgcolor: '#7c3aed', '&:hover': { bgcolor: '#6d28d9' } }}>Criar</Button>
@@ -1235,7 +1295,7 @@ export default function RelatoriosEditor() {
           {/* Page-scoped "new document" form */}
           {showNew && (() => {
             const typeMap: Record<number, string> = { 0: 'Relatório Anual', 1: 'Relatório Semestral', 2: 'Relatório Trimestral' };
-            return <NewStatementForm defaultType={typeMap[tab]} onSubmit={createStatement} onCancel={() => setShowNew(false)} />;
+            return <NewStatementForm key={tab} defaultType={typeMap[tab]} onSubmit={createStatement} onCancel={() => setShowNew(false)} />;
           })()}
 
           {loading
@@ -1243,7 +1303,7 @@ export default function RelatoriosEditor() {
             : (() => {
                 const typeMap: Record<number, string> = { 0: 'Relatório Anual', 1: 'Relatório Semestral', 2: 'Relatório Trimestral' };
                 const filtered = statements.filter(s => s.statementType === typeMap[tab]);
-                if (filtered.length === 0) return (
+                if (filtered.length === 0 && !showNew) return (
                   <Paper sx={{ p: 6, textAlign: 'center', borderRadius: 4, border: '2px dashed #e2e8f0' }}>
                     <Typography variant="body2" sx={{ color: '#94a3b8', mb: 2 }}>
                       Nenhum documento do tipo <strong>{typeMap[tab]}</strong> encontrado.
@@ -1253,6 +1313,7 @@ export default function RelatoriosEditor() {
                     </Button>
                   </Paper>
                 );
+                if (filtered.length === 0) return null;
                 return (
                   <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', lg: '1fr 1fr 1fr' }, gap: 2 }}>
                     {filtered.map(s => <StatementCard key={s.id} item={s} onSave={saveStatement} onDelete={deleteStatement} />)}

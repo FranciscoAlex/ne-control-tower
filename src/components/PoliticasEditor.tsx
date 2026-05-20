@@ -121,7 +121,7 @@ function PolicyDialog({
           </Stack>
         </DialogActions>
       </Dialog>
-      <SharedFilePicker open={pickerOpen} onClose={() => setPickerOpen(false)} onSelect={f => setDraft(d => ({ ...d, fileUrl: f.url, fileName: f.name }))} />
+      <SharedFilePicker open={pickerOpen} onClose={() => setPickerOpen(false)} onSelect={f => setDraft(d => ({ ...d, fileUrl: f.url, fileName: f.name }))} initialSearch={draft.fileName} />
     </>
   );
 }

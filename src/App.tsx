@@ -31,6 +31,11 @@ import {
   Divider,
   Collapse,
   Alert,
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  Tab,
+  Tabs,
 } from '@mui/material';
 import {
   LayoutDashboard,
@@ -63,7 +68,9 @@ import {
   CalendarDays,
   Landmark,
   Building,
-  Image
+  Image,
+  X,
+  DatabaseBackup,
 } from 'lucide-react';
 import projectSnapshot from './data/projectSnapshot.json';
 import OrganigramEditor from './components/OrganigramEditor';
@@ -73,6 +80,7 @@ import AssembliasEditor from './components/AssembliasEditor';
 import ComunicadosEditor from './components/ComunicadosEditor';
 import NoticiasEditor from './components/NoticiasEditor';
 import RelatoriosEditor from './components/RelatoriosEditor';
+import InvestorDocumentsEditor from './components/InvestorDocumentsEditor';
 import BusinessIndicatorsEditor from './components/BusinessIndicatorsEditor';
 import ApoioInvestidorEditor from './components/ApoioInvestidorEditor';
 import MarcoHistoricoEditor from './components/MarcoHistoricoEditor';
@@ -92,6 +100,7 @@ import MediaGalleryEditor from './components/MediaGalleryEditor';
 import PoliticasEditor from './components/PoliticasEditor';
 import LegislacaoEditor from './components/LegislacaoEditor';
 import FinancialDashboardEditor from './components/FinancialDashboardEditor';
+import BackupManager from './components/BackupManager';
 import logoEnsaSrc from './assets/logo_ensa.png';
 
 // --- Types ---
@@ -105,7 +114,7 @@ type CommunicationDTO = {
   imageUrl?: string;
 };
 
-type ViewMode = 'DASHBOARD' | 'MAP' | 'SOBRE' | 'GOVERNANCA' | 'FINANCAS' | 'ASSEMBLEIAS' | 'COMUNICADOS' | 'NOTICIAS' | 'APOIO' | 'INDICADORES' | 'ORGANOGRAMA' | 'ESTATUTOS' | 'ORGAOS_SOCIAIS' | 'EXECUTIVE' | 'ANNUAL_REPORTS' | 'RATINGS' | 'CALENDARIO' | 'ACIONISTAS' | 'PARTICIPADAS' | 'EVENTOS' | 'MERCADO' | 'VISUAL_INDICATORS' | 'CEO_MESSAGE' | 'CAROUSEL' | 'SOBRE_NOS_CAROUSEL' | 'PLANO_ESTRATEGICO' | 'MEDIA_GALLERY' | 'POLITICAS' | 'LEGISLACAO' | 'MARCO_HISTORICO' | 'FINANCIAL_DASHBOARD';
+type ViewMode = 'DASHBOARD' | 'MAP' | 'SOBRE' | 'GOVERNANCA' | 'FINANCAS' | 'ASSEMBLEIAS' | 'COMUNICADOS' | 'NOTICIAS' | 'APOIO' | 'INDICADORES' | 'ORGANOGRAMA' | 'ESTATUTOS' | 'ORGAOS_SOCIAIS' | 'EXECUTIVE' | 'ANNUAL_REPORTS' | 'INVESTOR_DOCUMENTS' | 'RATINGS' | 'CALENDARIO' | 'ACIONISTAS' | 'PARTICIPADAS' | 'EVENTOS' | 'MERCADO' | 'VISUAL_INDICATORS' | 'CEO_MESSAGE' | 'CAROUSEL' | 'PLANO_ESTRATEGICO' | 'MEDIA_GALLERY' | 'POLITICAS' | 'LEGISLACAO' | 'MARCO_HISTORICO' | 'FINANCIAL_DASHBOARD';
 
 const VIEW_PATHS: Record<ViewMode, string> = {
   DASHBOARD:     '/dashboard',
@@ -119,6 +128,7 @@ const VIEW_PATHS: Record<ViewMode, string> = {
   FINANCAS:      '/financas',
   INDICADORES:   '/financas/indicadores',
   ANNUAL_REPORTS:'/financas/relatorios',
+  INVESTOR_DOCUMENTS: '/financas/documentos-investidor',
   RATINGS:       '/financas/ratings',
   COMUNICADOS:   '/comunicados',
   NOTICIAS:      '/noticias',
@@ -135,9 +145,8 @@ const VIEW_PATHS: Record<ViewMode, string> = {
   LEGISLACAO:    '/governanca/legislacao',
   CEO_MESSAGE:   '/comunicacao/ceo',
   CAROUSEL:      '/comunicacao/carousel',
-  SOBRE_NOS_CAROUSEL: '/sobre/carousel',
-  PLANO_ESTRATEGICO: '/sobre/plano-estrategico',
   MARCO_HISTORICO: '/sobre/historia',
+  PLANO_ESTRATEGICO: '/sobre/plano-estrategico',
   FINANCIAL_DASHBOARD: '/financas/dashboard-financeiro',
 };
 
@@ -161,6 +170,8 @@ type WhoWeAreContentDTO = {
   statsMarketShare: string;
   statsColaboradores: string;
   statsTopSeguradoras: string;
+  nossaJornadaLabel?: string;
+  nossaHistoriaTitle?: string;
 };
 
 const snapshot = projectSnapshot as any;
@@ -376,6 +387,11 @@ function AppShell({ onLogout }: { onLogout: () => void }) {
   const [statsMarketShare, setStatsMarketShare] = useState('27%');
   const [statsColaboradores, setStatsColaboradores] = useState('1,200+');
   const [statsTopSeguradoras, setStatsTopSeguradoras] = useState('#50');
+  const [nossaJornadaLabel, setNossaJornadaLabel] = useState('A NOSSA JORNADA');
+  const [nossaHistoriaTitle, setNossaHistoriaTitle] = useState('A Nossa História');
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsTab, setSettingsTab] = useState(0);
+
   const [openSubmenus, setOpenSubmenus] = useState<Record<string, boolean>>({
     'SOBRE': true,
     'GOVERNANCA': true,
@@ -411,6 +427,8 @@ function AppShell({ onLogout }: { onLogout: () => void }) {
       setStatsMarketShare(data.statsMarketShare || '27%');
       setStatsColaboradores(data.statsColaboradores || '1,200+');
       setStatsTopSeguradoras(data.statsTopSeguradoras || '#50');
+      setNossaJornadaLabel(data.nossaJornadaLabel || 'A NOSSA JORNADA');
+      setNossaHistoriaTitle(data.nossaHistoriaTitle || 'A Nossa História');
     } catch {
       setWhoWeAreMessage('Erro ao carregar conteúdo do backend.');
     } finally {
@@ -431,6 +449,8 @@ function AppShell({ onLogout }: { onLogout: () => void }) {
         statsMarketShare,
         statsColaboradores,
         statsTopSeguradoras,
+        nossaJornadaLabel,
+        nossaHistoriaTitle,
       };
       const res = await fetch(`${API_BASE}/about/who-we-are`, {
         method: 'PUT',
@@ -445,6 +465,8 @@ function AppShell({ onLogout }: { onLogout: () => void }) {
       setStatsMarketShare(saved.statsMarketShare || '27%');
       setStatsColaboradores(saved.statsColaboradores || '1,200+');
       setStatsTopSeguradoras(saved.statsTopSeguradoras || '#50');
+      setNossaJornadaLabel(saved.nossaJornadaLabel || 'A NOSSA JORNADA');
+      setNossaHistoriaTitle(saved.nossaHistoriaTitle || 'A Nossa História');
       setWhoWeAreMessage('Conteúdo guardado com sucesso no backend.');
     } catch {
       setWhoWeAreMessage('Erro ao guardar conteúdo no backend.');
@@ -499,6 +521,7 @@ function AppShell({ onLogout }: { onLogout: () => void }) {
       sub: [
         { id: 'INDICADORES', text: 'Indicadores Chave (KPIs)', icon: <PieChart size={18} /> },
         { id: 'ANNUAL_REPORTS', text: 'Relatórios & Contas', icon: <FileText size={18} /> },
+        { id: 'INVESTOR_DOCUMENTS', text: 'Documentos de Apoio', icon: <FileText size={18} /> },
         { id: 'FINANCIAL_DASHBOARD', text: 'Dashboard Financeiro', icon: <TrendingUp size={18} /> },
         { id: 'RATINGS', text: 'Ratings e Notações', icon: <Activity size={18} /> },
         { id: 'MERCADO', text: 'Análise de Mercado', icon: <TrendingUp size={18} /> },
@@ -547,6 +570,8 @@ function AppShell({ onLogout }: { onLogout: () => void }) {
             color: 'white',
             borderRight: 'none',
             borderRadius: 0,
+            display: 'flex',
+            flexDirection: 'column',
           },
         }}
       >
@@ -559,7 +584,7 @@ function AppShell({ onLogout }: { onLogout: () => void }) {
           <Typography variant="h6" sx={{ fontWeight: 800, letterSpacing: -0.5 }}>TOWER CMS</Typography>
         </Box>
 
-        <Box sx={{ px: 2, pb: 4 }}>
+        <Box sx={{ px: 2, pb: 4, overflowY: 'auto', flex: 1 }}>
           <List sx={{ '& .MuiListItem-root': { px: 1 } }}>
             {navGroups.map((item, i) => {
               if (item.type === 'header') {
@@ -661,6 +686,7 @@ function AppShell({ onLogout }: { onLogout: () => void }) {
                   PARTICIPADAS: 'Empresas Participadas',
                   INDICADORES: 'Indicadores Chave (KPIs)',
                   ANNUAL_REPORTS: 'Relatórios & Contas',
+                  INVESTOR_DOCUMENTS: 'Documentos de Apoio',
                   PLANO_ESTRATEGICO: 'Plano Estratégico',
                   RATINGS: 'Ratings e Notações',
                   MERCADO: 'Análise de Mercado',
@@ -669,7 +695,6 @@ function AppShell({ onLogout }: { onLogout: () => void }) {
                   NOTICIAS: 'Notícias (Home)',
                   CEO_MESSAGE: 'Mensagem do CEO',
                   CAROUSEL: 'Carrossel Principal',
-                  SOBRE_NOS_CAROUSEL: 'Carrossel Sobre Nós',
                   MARCO_HISTORICO: 'Nossa História',
                   ASSEMBLEIAS: 'Assembleias Gerais',
                   CALENDARIO: 'Calendário de Divulgações',
@@ -680,6 +705,7 @@ function AppShell({ onLogout }: { onLogout: () => void }) {
                   APOIO: 'Apoio ao Investidor',
                   GOVERNANCA: 'Governação',
                   FINANCAS: 'Relatórios Financeiros',
+                  FINANCIAL_DASHBOARD: 'Dashboard Financeiro',
                   MAP: 'Arquitectura Geral',
                 }[viewMode] ?? viewMode}
               </Typography>
@@ -700,6 +726,13 @@ function AppShell({ onLogout }: { onLogout: () => void }) {
                 </Button>
               )}
               <IconButton sx={{ border: '1px solid #e2e8f0', p: 1, borderRadius: 0 }}><Bell size={18} /></IconButton>
+              <IconButton
+                onClick={() => setSettingsOpen(true)}
+                sx={{ border: '1px solid #e2e8f0', p: 1, borderRadius: 0 }}
+                title="Definições"
+              >
+                <Settings size={18} />
+              </IconButton>
               <Stack direction="row" spacing={1} alignItems="center" sx={{ pl: 1, borderLeft: '1px solid #e2e8f0' }}>
                 <Avatar sx={{ bgcolor: '#164993', fontWeight: 800, width: 34, height: 34, fontSize: 13 }}>AD</Avatar>
                 <Button
@@ -861,6 +894,26 @@ function AppShell({ onLogout }: { onLogout: () => void }) {
                     placeholder="ex: #50"
                   />
                 </Stack>
+
+                <Typography variant="h6" sx={{ fontWeight: 800, mt: 3 }}>
+                  Títulos da História
+                </Typography>
+                <Stack direction={{ xs: 'column', md: 'row' }} spacing={3}>
+                  <TextField
+                    fullWidth
+                    label="Label Jornada"
+                    value={nossaJornadaLabel}
+                    onChange={(e) => setNossaJornadaLabel(e.target.value)}
+                  />
+                  <TextField
+                    fullWidth
+                    label="Título História"
+                    value={nossaHistoriaTitle}
+                    onChange={(e) => setNossaHistoriaTitle(e.target.value)}
+                  />
+                </Stack>
+
+                <Divider sx={{ my: 2 }} />
                 <Stack direction="row" spacing={1.5} alignItems="center" flexWrap="wrap">
                   <Button
                     variant="contained"
@@ -905,6 +958,8 @@ function AppShell({ onLogout }: { onLogout: () => void }) {
             <NoticiasEditor />
           ) : viewMode === 'ANNUAL_REPORTS' ? (
             <RelatoriosEditor />
+          ) : viewMode === 'INVESTOR_DOCUMENTS' ? (
+            <InvestorDocumentsEditor />
           ) : viewMode === 'RATINGS' ? (
             <BusinessIndicatorsEditor />
           ) : viewMode === 'APOIO' ? (
@@ -933,8 +988,6 @@ function AppShell({ onLogout }: { onLogout: () => void }) {
             <CeoMessageEditor />
           ) : viewMode === 'CAROUSEL' ? (
             <CarouselEditor />
-          ) : viewMode === 'SOBRE_NOS_CAROUSEL' ? (
-            <SobreNosCarouselEditor />
           ) : viewMode === 'MARCO_HISTORICO' ? (
             <MarcoHistoricoEditor />
           ) : viewMode === 'PLANO_ESTRATEGICO' ? (
@@ -955,7 +1008,97 @@ function AppShell({ onLogout }: { onLogout: () => void }) {
           )
         )}
       </Box>
+
+      <SettingsDialog
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        onLogout={onLogout}
+      />
     </Box>
+  );
+}
+
+/* ---- Settings Dialog ---- */
+function SettingsDialog({ open, onClose, onLogout }: { open: boolean; onClose: () => void; onLogout: () => void }) {
+  const [tab, setTab] = useState(0);
+
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      maxWidth="md"
+      fullWidth
+      PaperProps={{ sx: { borderRadius: 4, overflow: 'hidden' } }}
+    >
+      <DialogTitle sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', bgcolor: '#0f172a', color: 'white', px: 4, py: 2.5 }}>
+        <Stack direction="row" spacing={1.5} alignItems="center">
+          <Settings size={20} />
+          <Typography fontWeight={800} fontSize={16}>Definições do Sistema</Typography>
+        </Stack>
+        <IconButton onClick={onClose} size="small" sx={{ color: 'rgba(255,255,255,0.7)', '&:hover': { color: 'white' } }}>
+          <X size={18} />
+        </IconButton>
+      </DialogTitle>
+
+      <Tabs
+        value={tab}
+        onChange={(_, v) => setTab(v)}
+        sx={{ px: 3, borderBottom: '1px solid #e2e8f0', bgcolor: '#f8fafc', minHeight: 44 }}
+        TabIndicatorProps={{ style: { backgroundColor: '#164993' } }}
+      >
+        <Tab label="Conta" sx={{ textTransform: 'none', fontWeight: 700, fontSize: 13 }} />
+        <Tab label="Backups da Base de Dados" icon={<DatabaseBackup size={15} />} iconPosition="start" sx={{ textTransform: 'none', fontWeight: 700, fontSize: 13 }} />
+      </Tabs>
+
+      <DialogContent sx={{ p: 0 }}>
+        {tab === 0 && (
+          <Box sx={{ p: 4 }}>
+            <Stack direction="row" spacing={3} alignItems="center" sx={{ mb: 4 }}>
+              <Avatar sx={{ bgcolor: '#164993', width: 64, height: 64, fontSize: 22, fontWeight: 800 }}>AD</Avatar>
+              <Box>
+                <Typography variant="h6" fontWeight={800} color="#1e293b">Administrador</Typography>
+                <Typography variant="body2" color="text.secondary">admin@ensa.co.ao</Typography>
+                <Chip label="ADMIN" size="small" sx={{ mt: 0.5, bgcolor: '#164993', color: 'white', fontWeight: 700, fontSize: 11 }} />
+              </Box>
+            </Stack>
+            <Divider sx={{ mb: 3 }} />
+            <Stack spacing={2}>
+              <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 1.5, borderBottom: '1px solid #f1f5f9' }}>
+                <Typography variant="body2" color="text.secondary" fontWeight={600}>Utilizador</Typography>
+                <Typography variant="body2" fontWeight={700}>admin</Typography>
+              </Box>
+              <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 1.5, borderBottom: '1px solid #f1f5f9' }}>
+                <Typography variant="body2" color="text.secondary" fontWeight={600}>Função</Typography>
+                <Typography variant="body2" fontWeight={700}>Administrador do Sistema</Typography>
+              </Box>
+              <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 1.5, borderBottom: '1px solid #f1f5f9' }}>
+                <Typography variant="body2" color="text.secondary" fontWeight={600}>Sistema</Typography>
+                <Typography variant="body2" fontWeight={700}>ENSA Investor Portal — Tower CMS</Typography>
+              </Box>
+              <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 1.5 }}>
+                <Typography variant="body2" color="text.secondary" fontWeight={600}>Sessão</Typography>
+                <Typography variant="body2" fontWeight={700} color="#10b981">Activa</Typography>
+              </Box>
+            </Stack>
+            <Box sx={{ mt: 4 }}>
+              <Button
+                variant="outlined"
+                color="error"
+                onClick={onLogout}
+                sx={{ borderRadius: 2, textTransform: 'none', fontWeight: 700 }}
+              >
+                Terminar Sessão
+              </Button>
+            </Box>
+          </Box>
+        )}
+        {tab === 1 && (
+          <Box sx={{ p: 3 }}>
+            <BackupManager />
+          </Box>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }
 

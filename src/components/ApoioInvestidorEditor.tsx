@@ -10,6 +10,7 @@ import {
   DialogContent,
   DialogTitle,
   Divider,
+  Grid,
   IconButton,
   Paper,
   Stack,
@@ -19,8 +20,9 @@ import {
   Tooltip,
   Typography,
 } from '@mui/material';
-import { Check, Edit2, Plus, Trash2, X } from 'lucide-react';
+import { Check, Edit2, Image, Plus, Trash2, X } from 'lucide-react';
 import PageUrlBanner from './PageUrlBanner';
+import SharedImagePickerDialog from './SharedImagePickerDialog';
 
 const API_BASE = `${import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api/v1'}/investor-content`;
 
@@ -42,6 +44,14 @@ type FaqItem = {
 
 type InvestorFaq = {
   updatedAt: string;
+  supportEyebrow?: string;
+  supportTitle?: string;
+  supportDescription?: string;
+  responsibleName?: string;
+  responsibleRole?: string;
+  responsibleEmail?: string;
+  responsiblePhone?: string;
+  responsiblePhotoUrl?: string;
   items: FaqItem[];
 };
 
@@ -187,12 +197,20 @@ function FaqSmallCard({ item, idx, onEdit }: { item: FaqItem; idx: number; onEdi
   );
 }
 
+const RESPONSIBLE_DEFAULTS = {
+  responsibleName: 'Johny Roberto de Azevedo Soki',
+  responsibleRole: 'Responsável pelo Apoio ao Investidor',
+  responsibleEmail: 'apoioaoinvestidor@ensa.co.ao',
+  responsiblePhone: '(+244) 976 198 487',
+};
+
 // ---- FAQ tab ----
 function FaqEditor() {
   const [faq, setFaq] = useState<InvestorFaq>({ updatedAt: '', items: [] });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [photoPickerOpen, setPhotoPickerOpen] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -201,7 +219,14 @@ function FaqEditor() {
         if (!r.ok) throw new Error();
         const d: InvestorFaq = await r.json();
         const items = d.items && d.items.length > 0 ? d.items : FAQ_DEFAULTS;
-        const initialised = { ...d, items };
+        const initialised: InvestorFaq = {
+          ...d,
+          items,
+          responsibleName: d.responsibleName || RESPONSIBLE_DEFAULTS.responsibleName,
+          responsibleRole: d.responsibleRole || RESPONSIBLE_DEFAULTS.responsibleRole,
+          responsibleEmail: d.responsibleEmail || RESPONSIBLE_DEFAULTS.responsibleEmail,
+          responsiblePhone: d.responsiblePhone || RESPONSIBLE_DEFAULTS.responsiblePhone,
+        };
         setFaq(initialised);
         if (!d.items || d.items.length === 0) {
           // auto-seed defaults into backend silently
@@ -212,7 +237,7 @@ function FaqEditor() {
           }).catch(() => {});
         }
       } catch {
-        const initialised = { updatedAt: '', items: FAQ_DEFAULTS };
+        const initialised: InvestorFaq = { updatedAt: '', items: FAQ_DEFAULTS, ...RESPONSIBLE_DEFAULTS };
         setFaq(initialised);
         fetch(`${API_BASE}/investor-faq`, {
           method: 'PUT',
@@ -263,6 +288,130 @@ function FaqEditor() {
   return (
     <Box>
       {msg && <Alert severity={msg.type} onClose={() => setMsg(null)} sx={{ mb: 3, borderRadius: 2 }}>{msg.text}</Alert>}
+
+      <Paper sx={{ p: 4, borderRadius: 4, border: '1px solid #e2e8f0', mb: 4 }}>
+        <Typography variant="subtitle1" sx={{ fontWeight: 800, mb: 3, display: 'flex', alignItems: 'center', gap: 1 }}>
+           🚀 Textos de Introdução
+        </Typography>
+        <Stack spacing={3}>
+          <TextField
+            fullWidth
+            label="Eyebrow (Texto Superior Pequeno)"
+            value={faq.supportEyebrow || ''}
+            onChange={e => setFaq(prev => ({ ...prev, supportEyebrow: e.target.value }))}
+            placeholder="PROXIMIDADE E COMPROMISSO"
+            size="small"
+          />
+          <TextField
+            fullWidth
+            label="Título Principal (HTML Suportado)"
+            value={faq.supportTitle || ''}
+            onChange={e => setFaq(prev => ({ ...prev, supportTitle: e.target.value }))}
+            placeholder="Estamos Aqui para Apoiar o seu Investimento"
+            size="small"
+          />
+          <TextField
+            fullWidth
+            label="Descrição"
+            value={faq.supportDescription || ''}
+            onChange={e => setFaq(prev => ({ ...prev, supportDescription: e.target.value }))}
+            placeholder="O Gabinete de Apoio ao Investidor da ENSA é o elo de ligação..."
+            multiline
+            minRows={3}
+            size="small"
+          />
+        </Stack>
+
+        <Divider sx={{ my: 4 }} />
+
+        <Typography variant="subtitle1" sx={{ fontWeight: 800, mb: 3, display: 'flex', alignItems: 'center', gap: 1 }}>
+           👤 Responsável pelo Apoio ao Investidor
+        </Typography>
+        <Grid container spacing={2}>
+          <Grid size={{ xs: 12, md: 6 }}>
+            <TextField
+              fullWidth
+              label="Nome do Responsável"
+              value={faq.responsibleName || ''}
+              onChange={e => setFaq(prev => ({ ...prev, responsibleName: e.target.value }))}
+              placeholder="Johny Roberto de Azevedo Soki"
+              size="small"
+            />
+          </Grid>
+          <Grid size={{ xs: 12, md: 6 }}>
+            <TextField
+              fullWidth
+              label="Cargo"
+              value={faq.responsibleRole || ''}
+              onChange={e => setFaq(prev => ({ ...prev, responsibleRole: e.target.value }))}
+              placeholder="Responsável pelo Apoio ao Investidor"
+              size="small"
+            />
+          </Grid>
+          <Grid size={{ xs: 12, md: 6 }}>
+            <TextField
+              fullWidth
+              label="Email"
+              value={faq.responsibleEmail || ''}
+              onChange={e => setFaq(prev => ({ ...prev, responsibleEmail: e.target.value }))}
+              placeholder="apoioaoinvestidor@ensa.co.ao"
+              size="small"
+            />
+          </Grid>
+          <Grid size={{ xs: 12, md: 6 }}>
+            <TextField
+              fullWidth
+              label="Telefone"
+              value={faq.responsiblePhone || ''}
+              onChange={e => setFaq(prev => ({ ...prev, responsiblePhone: e.target.value }))}
+              placeholder="(+244) 976 198 487"
+              size="small"
+            />
+          </Grid>
+          <Grid size={{ xs: 12 }}>
+            <Stack direction="row" spacing={1} alignItems="center">
+              <TextField
+                fullWidth
+                label="URL da Foto"
+                value={faq.responsiblePhotoUrl || ''}
+                onChange={e => setFaq(prev => ({ ...prev, responsiblePhotoUrl: e.target.value }))}
+                placeholder="https://..."
+                size="small"
+              />
+              <Tooltip title="Escolher da Biblioteca">
+                <Button
+                  variant="outlined"
+                  size="small"
+                  onClick={() => setPhotoPickerOpen(true)}
+                  sx={{ whiteSpace: 'nowrap', minWidth: 'auto', px: 1.5, py: '6.5px', borderRadius: 2, flexShrink: 0 }}
+                >
+                  <Image size={16} />
+                </Button>
+              </Tooltip>
+            </Stack>
+            {faq.responsiblePhotoUrl && (
+              <Box
+                component="img"
+                src={faq.responsiblePhotoUrl}
+                alt="Pré-visualização"
+                sx={{ mt: 1.5, width: 80, height: 80, objectFit: 'cover', borderRadius: 2, border: '1px solid #e2e8f0' }}
+                onError={e => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
+              />
+            )}
+          </Grid>
+
+          <SharedImagePickerDialog
+            open={photoPickerOpen}
+            onClose={() => setPhotoPickerOpen(false)}
+            onSelect={url => { setFaq(prev => ({ ...prev, responsiblePhotoUrl: url })); setPhotoPickerOpen(false); }}
+            title="Foto do Responsável"
+          />
+        </Grid>
+      </Paper>
+
+      <Typography variant="subtitle1" sx={{ fontWeight: 800, mb: 3, px: 1 }}>
+         ❓ Lista de Perguntas (FAQ)
+      </Typography>
 
       <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 3 }}>
         <Typography variant="body2" sx={{ color: '#64748b' }}>

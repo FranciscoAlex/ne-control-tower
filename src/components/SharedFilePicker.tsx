@@ -51,6 +51,8 @@ type Props = {
   /** Called when the user selects a file from the library */
   onSelect: (file: PickedFile) => void;
   title?: string;
+  /** Pre-fill the search box (e.g. when replacing an existing file) */
+  initialSearch?: string;
 };
 
 const getExt = (name: string) =>
@@ -66,7 +68,7 @@ const fmtBytes = (v?: string) => {
   return `${(b / (1024 * 1024)).toFixed(1)} MB`;
 };
 
-export default function SharedFilePicker({ open, onClose, onSelect, title = 'Biblioteca' }: Props) {
+export default function SharedFilePicker({ open, onClose, onSelect, title = 'Biblioteca', initialSearch }: Props) {
   const [tab, setTab] = useState(0);
   const [images, setImages] = useState<PickedFile[]>([]);
   const [docs, setDocs] = useState<PickedFile[]>([]);
@@ -97,10 +99,11 @@ export default function SharedFilePicker({ open, onClose, onSelect, title = 'Bib
 
   useEffect(() => {
     if (open) {
-      setSearch('');
+      setSearch(initialSearch ?? '');
       setUploadMsg(null);
       loadAll();
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   const processFile = async (file: File) => {

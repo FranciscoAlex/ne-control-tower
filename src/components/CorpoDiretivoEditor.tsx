@@ -48,6 +48,16 @@ type Organ = {
   title: string;
   description: string;
   color: string;
+  transparencyTitle?: string;
+  transparencyText?: string;
+  stat1Value?: string;
+  stat1Label?: string;
+  stat2Value?: string;
+  stat2Label?: string;
+  card1Title?: string;
+  card1Text?: string;
+  card2Title?: string;
+  card2Text?: string;
   members: OrganMember[];
 };
 
@@ -359,6 +369,16 @@ export default function CorpoDiretivoEditor() {
       title: 'Corpo Directivo',
       description: 'O Corpo Directivo é responsável por tomar as decisões estratégicas da Sociedade.',
       color: '#164993',
+      transparencyTitle: 'Transparência e Ética',
+      transparencyText: 'O modelo de governação da ENSA assenta numa separação clara de poderes e num rigoroso sistema de fiscalização interna e externa. Somos uma sociedade aberta com compromissos públicos perante a BODIVA e o mercado de capitais de Angola.',
+      stat1Value: '1978',
+      stat1Label: 'História e Legado',
+      stat2Value: '100%',
+      stat2Label: 'Foco em Compliance',
+      card1Title: 'Relatório de Sustentabilidade',
+      card1Text: 'Acesse os nossos compromissos ESG.',
+      card2Title: 'Canal de Ética',
+      card2Text: 'Denúncias e conduta ética corporativa.',
       members: [
         { name: 'Dr. Mário Mota Lemos', role: 'Presidente da Comissão Executiva (CEO)', photoUrl: '', bio: '' },
         { name: 'Dr.ª Matilde Guebe', role: 'Administradora Executiva', photoUrl: '', bio: '' },
@@ -562,6 +582,123 @@ export default function CorpoDiretivoEditor() {
                 minRows={2}
                 InputProps={{ sx: { borderRadius: 2 } }}
               />
+            </Grid>
+
+            <Grid size={{ xs: 12 }}>
+              <Typography variant="subtitle2" sx={{ fontWeight: 800, mt: 2, mb: 1 }}>Secção Transparência e Ética</Typography>
+            </Grid>
+            
+            <Grid size={{ xs: 12 }}>
+              <TextField
+                label="Título Transparência"
+                value={executive.transparencyTitle || ''}
+                onChange={e => updateExecutiveOrgan({ transparencyTitle: e.target.value })}
+                fullWidth
+                placeholder="Transparência e Ética"
+                InputProps={{ sx: { borderRadius: 2 } }}
+              />
+            </Grid>
+            <Grid size={{ xs: 12 }}>
+              <TextField
+                label="Texto Transparência"
+                value={executive.transparencyText || ''}
+                onChange={e => updateExecutiveOrgan({ transparencyText: e.target.value })}
+                fullWidth
+                multiline
+                minRows={3}
+                placeholder="O modelo de governação da ENSA assenta..."
+                InputProps={{ sx: { borderRadius: 2 } }}
+              />
+            </Grid>
+
+            {/* Statistics */}
+            <Grid size={{ xs: 12 }}>
+              <Typography variant="caption" sx={{ fontWeight: 700, color: '#64748b', mt: 1, display: 'block' }}>ESTATÍSTICAS (KPIs)</Typography>
+            </Grid>
+            <Grid size={{ xs: 12, sm: 6 }}>
+              <Stack spacing={2}>
+                <TextField
+                  label="Stat 1: Valor"
+                  value={executive.stat1Value || ''}
+                  onChange={e => updateExecutiveOrgan({ stat1Value: e.target.value })}
+                  fullWidth
+                  placeholder="1978"
+                  InputProps={{ sx: { borderRadius: 2 } }}
+                />
+                <TextField
+                  label="Stat 1: Etiqueta"
+                  value={executive.stat1Label || ''}
+                  onChange={e => updateExecutiveOrgan({ stat1Label: e.target.value })}
+                  fullWidth
+                  placeholder="História e Legado"
+                  InputProps={{ sx: { borderRadius: 2 } }}
+                />
+              </Stack>
+            </Grid>
+            <Grid size={{ xs: 12, sm: 6 }}>
+              <Stack spacing={2}>
+                <TextField
+                  label="Stat 2: Valor"
+                  value={executive.stat2Value || ''}
+                  onChange={e => updateExecutiveOrgan({ stat2Value: e.target.value })}
+                  fullWidth
+                  placeholder="100%"
+                  InputProps={{ sx: { borderRadius: 2 } }}
+                />
+                <TextField
+                  label="Stat 2: Etiqueta"
+                  value={executive.stat2Label || ''}
+                  onChange={e => updateExecutiveOrgan({ stat2Label: e.target.value })}
+                  fullWidth
+                  placeholder="Foco em Compliance"
+                  InputProps={{ sx: { borderRadius: 2 } }}
+                />
+              </Stack>
+            </Grid>
+
+            {/* Link Cards */}
+            <Grid size={{ xs: 12 }}>
+              <Typography variant="caption" sx={{ fontWeight: 700, color: '#64748b', mt: 1, display: 'block' }}>CARDS DE LINK / APOIO</Typography>
+            </Grid>
+            <Grid size={{ xs: 12, sm: 6 }}>
+              <Stack spacing={2}>
+                <TextField
+                  label="Card 1: Título"
+                  value={executive.card1Title || ''}
+                  onChange={e => updateExecutiveOrgan({ card1Title: e.target.value })}
+                  fullWidth
+                  placeholder="Relatório de Sustentabilidade"
+                  InputProps={{ sx: { borderRadius: 2 } }}
+                />
+                <TextField
+                  label="Card 1: Texto"
+                  value={executive.card1Text || ''}
+                  onChange={e => updateExecutiveOrgan({ card1Text: e.target.value })}
+                  fullWidth
+                  placeholder="Acesse os nossos compromissos ESG."
+                  InputProps={{ sx: { borderRadius: 2 } }}
+                />
+              </Stack>
+            </Grid>
+            <Grid size={{ xs: 12, sm: 6 }}>
+              <Stack spacing={2}>
+                <TextField
+                  label="Card 2: Título"
+                  value={executive.card2Title || ''}
+                  onChange={e => updateExecutiveOrgan({ card2Title: e.target.value })}
+                  fullWidth
+                  placeholder="Canal de Ética"
+                  InputProps={{ sx: { borderRadius: 2 } }}
+                />
+                <TextField
+                  label="Card 2: Texto"
+                  value={executive.card2Text || ''}
+                  onChange={e => updateExecutiveOrgan({ card2Text: e.target.value })}
+                  fullWidth
+                  placeholder="Denúncias e conduta ética corporativa."
+                  InputProps={{ sx: { borderRadius: 2 } }}
+                />
+              </Stack>
             </Grid>
           </Grid>
         </Box>

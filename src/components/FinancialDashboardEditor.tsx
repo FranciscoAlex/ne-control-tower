@@ -5,9 +5,7 @@ import {
 } from '@mui/material';
 import { Plus, Trash2, Check, RefreshCw, ExternalLink } from 'lucide-react';
 
-const API_BASE = process.env.REACT_APP_API_BASE_URL
-  ? `${process.env.REACT_APP_API_BASE_URL}/investor-content`
-  : 'http://localhost:8080/api/investor-content';
+const API_BASE = `${import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api/v1'}/investor-content`;
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -33,20 +31,36 @@ interface SegmentRow {
   color: string;
 }
 
+interface DashboardButton {
+  label: string;
+  url: string;
+  bgColor: string;
+  textColor: string;
+}
+
 interface DashboardData {
   headerTitle: string;
   headerDescription: string;
   powerBiUrl: string;
+  powerBiLabel: string;
+  powerBiButtonColor: string;
+  powerBiButtonTextColor: string;
+  chartTitle: string;
   kpis: KpiCard[];
   chartData: ChartRow[];
   segments: SegmentRow[];
   marketShareNote: string;
+  buttons: DashboardButton[];
 }
 
 const DEFAULTS: DashboardData = {
   headerTitle: 'Performance Financeira Interactiva',
   headerDescription: 'Acompanhe semanalmente a evolução dos principais indicadores de performance (KPIs) e rácios estratégicos da ENSA Seguros.',
   powerBiUrl: '',
+  powerBiLabel: 'Análise PowerBI Full',
+  powerBiButtonColor: '#f2c811',
+  powerBiButtonTextColor: '#000000',
+  chartTitle: 'Evolução de Prémios e Sinistralidade',
   kpis: [
     { label: 'Prémios Brutos Emitidos', value: '473,1 mM', suffix: 'AOA', growth: '+12.5%', isNegativeGood: false, color: '#164993' },
     { label: 'Lucro Líquido do Exercício', value: '18,4 mM', suffix: 'AOA', growth: '+8.2%', isNegativeGood: false, color: '#10b981' },
@@ -66,6 +80,7 @@ const DEFAULTS: DashboardData = {
     { name: 'Vida', value: 28, color: '#e63c2e' },
   ],
   marketShareNote: 'Liderança consolidada com 37% de quota de mercado GERAL em Angola.',
+  buttons: [],
 };
 
 // ─── KPI Card Editor ──────────────────────────────────────────────────────────
@@ -193,23 +208,186 @@ function SegmentEditor({ segments, onChange }: { segments: SegmentRow[]; onChang
   );
 }
 
+// ─── Button Editor ────────────────────────────────────────────────────────────
+function ButtonEditor({ buttons, onChange }: { buttons: DashboardButton[]; onChange: (b: DashboardButton[]) => void }) {
+  const update = (idx: number, patch: Partial<DashboardButton>) =>
+    onChange(buttons.map((b, i) => (i === idx ? { ...b, ...patch } : b)));
+  const remove = (idx: number) => onChange(buttons.filter((_, i) => i !== idx));
+  const add = () => onChange([...buttons, { label: 'Novo Botão', url: '', bgColor: '#164993', textColor: '#ffffff' }]);
+
+  return (
+    <Box>
+      <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
+        <Box>
+          <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>Botões de Acção ({buttons.length})</Typography>
+          <Typography variant="caption" sx={{ color: '#94a3b8' }}>Botões adicionais exibidos ao lado do botão PowerBI no cabeçalho.</Typography>
+        </Box>
+        <Button size="small" startIcon={<Plus size={14} />} onClick={add} variant="outlined" sx={{ borderRadius: 2, textTransform: 'none', fontWeight: 700 }}>
+          Adicionar Botão
+        </Button>
+      </Stack>
+      {buttons.length === 0 && (
+        <Box sx={{ py: 3, textAlign: 'center', border: '2px dashed #e2e8f0', borderRadius: 3 }}>
+          <Typography variant="caption" sx={{ color: '#94a3b8', fontWeight: 600 }}>
+            Nenhum botão adicional. Clique "Adicionar Botão" para criar um.
+          </Typography>
+        </Box>
+      )}
+      <Stack spacing={2}>
+        {buttons.map((btn, idx) => (
+          <Paper key={idx} elevation={0} sx={{ p: 2.5, borderRadius: 3, border: `2px solid ${btn.bgColor}33`, bgcolor: '#fafafa' }}>
+            <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
+              <Stack direction="row" spacing={1.5} alignItems="center">
+                <Box sx={{
+                  px: 2, py: 0.5, borderRadius: 2,
+                  bgcolor: btn.bgColor, color: btn.textColor,
+                  fontSize: '0.75rem', fontWeight: 800
+                }}>
+                  {btn.label || 'Pré-visualização'}
+                </Box>
+              </Stack>
+              <IconButton size="small" color="error" onClick={() => remove(idx)}>
+                <Trash2 size={15} />
+              </IconButton>
+            </Stack>
+            <Grid container spacing={1.5}>
+              <Grid size={{ xs: 12, sm: 6 }}>
+                <TextField label="Texto do Botão" value={btn.label} onChange={e => update(idx, { label: e.target.value })} size="small" fullWidth placeholder="Ver Relatório" />
+              </Grid>
+              <Grid size={{ xs: 12, sm: 6 }}>
+                <TextField label="URL de Destino" value={btn.url} onChange={e => update(idx, { url: e.target.value })} size="small" fullWidth placeholder="https://..." />
+              </Grid>
+              <Grid size={{ xs: 6, sm: 3 }}>
+                <TextField
+                  label="Cor de Fundo"
+                  value={btn.bgColor}
+                  onChange={e => update(idx, { bgColor: e.target.value })}
+                  size="small"
+                  fullWidth
+                  placeholder="#164993"
+                  InputProps={{ startAdornment: <Box sx={{ width: 14, height: 14, borderRadius: '3px', bgcolor: btn.bgColor, mr: 1, flexShrink: 0 }} /> }}
+                />
+              </Grid>
+              <Grid size={{ xs: 6, sm: 3 }}>
+                <TextField
+                  label="Cor do Texto"
+                  value={btn.textColor}
+                  onChange={e => update(idx, { textColor: e.target.value })}
+                  size="small"
+                  fullWidth
+                  placeholder="#ffffff"
+                  InputProps={{ startAdornment: <Box sx={{ width: 14, height: 14, borderRadius: '3px', bgcolor: btn.textColor, border: '1px solid #e2e8f0', mr: 1, flexShrink: 0 }} /> }}
+                />
+              </Grid>
+            </Grid>
+          </Paper>
+        ))}
+      </Stack>
+    </Box>
+  );
+}
+
+// ─── Section Card wrapper ─────────────────────────────────────────────────────
+interface SectionCardProps {
+  title: string;
+  description?: string;
+  sectionKey: string;
+  saving: string | null;
+  saved: string | null;
+  onSave: () => void;
+  children: React.ReactNode;
+}
+function SectionCard({ title, description, sectionKey, saving, saved, onSave, children }: SectionCardProps) {
+  const isSaving = saving === sectionKey;
+  const isSaved = saved === sectionKey;
+  return (
+    <Paper elevation={0} sx={{ borderRadius: 3, border: '1px solid #e2e8f0', mb: 3, overflow: 'hidden' }}>
+      {/* Section header */}
+      <Box sx={{ px: 3, pt: 2.5, pb: 0.5 }}>
+        <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>{title}</Typography>
+        {description && (
+          <Typography variant="caption" sx={{ color: '#94a3b8', display: 'block', mb: 1.5 }}>{description}</Typography>
+        )}
+      </Box>
+      {/* Content */}
+      <Box sx={{ px: 3, pb: 2.5, pt: description ? 0 : 2 }}>
+        {children}
+      </Box>
+      {/* Footer with save button */}
+      <Box sx={{ px: 3, py: 2, bgcolor: '#f8fafc', borderTop: '1px solid #e2e8f0', display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 2 }}>
+        {isSaved && (
+          <Chip
+            icon={<Check size={13} />}
+            label="Guardado!"
+            size="small"
+            sx={{ bgcolor: '#dcfce7', color: '#15803d', fontWeight: 700, fontSize: '0.72rem' }}
+          />
+        )}
+        <Button
+          variant="contained"
+          size="small"
+          startIcon={isSaving ? <CircularProgress size={13} color="inherit" /> : <Check size={14} />}
+          disabled={isSaving}
+          onClick={onSave}
+          sx={{ borderRadius: 2.5, textTransform: 'none', fontWeight: 700, px: 2.5 }}
+        >
+          {isSaving ? 'A guardar…' : 'Guardar secção'}
+        </Button>
+      </Box>
+    </Paper>
+  );
+}
+
 // ─── Main Editor ──────────────────────────────────────────────────────────────
 export default function FinancialDashboardEditor() {
-  const [data, setData] = useState<DashboardData>(DEFAULTS);
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [msg, setMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  // Per-section local states
+  const [headerTitle, setHeaderTitle] = useState(DEFAULTS.headerTitle);
+  const [headerDescription, setHeaderDescription] = useState(DEFAULTS.headerDescription);
+  const [powerBiUrl, setPowerBiUrl] = useState(DEFAULTS.powerBiUrl);
+  const [powerBiLabel, setPowerBiLabel] = useState(DEFAULTS.powerBiLabel);
+  const [powerBiButtonColor, setPowerBiButtonColor] = useState(DEFAULTS.powerBiButtonColor);
+  const [powerBiButtonTextColor, setPowerBiButtonTextColor] = useState(DEFAULTS.powerBiButtonTextColor);
+  const [chartTitle, setChartTitle] = useState(DEFAULTS.chartTitle);
+  const [kpis, setKpis] = useState<KpiCard[]>(DEFAULTS.kpis);
+  const [chartData, setChartData] = useState<ChartRow[]>(DEFAULTS.chartData);
+  const [segments, setSegments] = useState<SegmentRow[]>(DEFAULTS.segments);
+  const [marketShareNote, setMarketShareNote] = useState(DEFAULTS.marketShareNote);
+  const [buttons, setButtons] = useState<DashboardButton[]>(DEFAULTS.buttons);
+
+  // Per-section save feedback
+  const [savingSection, setSavingSection] = useState<string | null>(null);
+  const [savedSection, setSavedSection] = useState<string | null>(null);
+
+  // Always-current reference of the full saved data so any section can merge before PUT
+  const latestRef = React.useRef<DashboardData>(DEFAULTS);
+
+  const applyLoaded = (json: Partial<DashboardData>) => {
+    const d = { ...DEFAULTS, ...json };
+    latestRef.current = d;
+    setHeaderTitle(d.headerTitle);
+    setHeaderDescription(d.headerDescription);
+    setPowerBiUrl(d.powerBiUrl);
+    setPowerBiLabel(d.powerBiLabel);
+    setPowerBiButtonColor(d.powerBiButtonColor);
+    setPowerBiButtonTextColor(d.powerBiButtonTextColor || '#000000');
+    setChartTitle(d.chartTitle || 'Evolução de Prémios e Sinistralidade');
+    setKpis(d.kpis);
+    setChartData(d.chartData);
+    setSegments(d.segments);
+    setMarketShareNote(d.marketShareNote);
+    setButtons(d.buttons);
+  };
 
   const load = async () => {
     setLoading(true);
     try {
       const res = await fetch(`${API_BASE}/financial-dashboard`);
-      if (res.ok) {
-        const json = await res.json();
-        setData({ ...DEFAULTS, ...json });
-      }
+      if (res.ok) applyLoaded(await res.json());
     } catch {
-      // Use defaults silently
+      // use defaults silently
     } finally {
       setLoading(false);
     }
@@ -217,22 +395,23 @@ export default function FinancialDashboardEditor() {
 
   useEffect(() => { load(); }, []);
 
-  const save = async () => {
-    setSaving(true);
+  const saveSection = async (key: string, patch: Partial<DashboardData>) => {
+    setSavingSection(key);
     try {
+      const body: DashboardData = { ...latestRef.current, ...patch };
       const res = await fetch(`${API_BASE}/financial-dashboard`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data),
+        body: JSON.stringify(body),
       });
       if (!res.ok) throw new Error();
-      const saved = await res.json();
-      setData({ ...DEFAULTS, ...saved });
-      setMsg({ type: 'success', text: 'Dashboard guardado com sucesso.' });
+      applyLoaded(await res.json());
+      setSavedSection(key);
+      setTimeout(() => setSavedSection(s => (s === key ? null : s)), 2500);
     } catch {
-      setMsg({ type: 'error', text: 'Erro ao guardar. Verifique o servidor.' });
+      setErrorMsg(`Erro ao guardar a secção "${key}". Verifique o servidor.`);
     } finally {
-      setSaving(false);
+      setSavingSection(null);
     }
   };
 
@@ -242,74 +421,137 @@ export default function FinancialDashboardEditor() {
     <Box sx={{ pb: 8 }}>
       {/* Top bar */}
       <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ xs: 'stretch', sm: 'center' }} sx={{ mb: 3, gap: 2 }}>
-        <Box>
-          <Typography variant="body2" sx={{ color: '#64748b' }}>
-            Edite os indicadores, gráficos e segmentos exibidos em{' '}
-            <Box component="a" href="/dashboard-financeiro" target="_blank" sx={{ color: '#164993', fontWeight: 700, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
-              /dashboard-financeiro <ExternalLink size={12} />
-            </Box>
-          </Typography>
-        </Box>
-        <Stack direction="row" spacing={1.5}>
-          <Button variant="outlined" startIcon={<RefreshCw size={15} />} onClick={load} sx={{ borderRadius: 3, textTransform: 'none', fontWeight: 700 }}>
-            Recarregar
-          </Button>
-          <Button
-            variant="contained"
-            startIcon={saving ? <CircularProgress size={15} color="inherit" /> : <Check size={15} />}
-            disabled={saving}
-            onClick={save}
-            sx={{ borderRadius: 3, textTransform: 'none', fontWeight: 700 }}
-          >
-            {saving ? 'A guardar…' : 'Guardar Tudo'}
-          </Button>
-        </Stack>
+        <Typography variant="body2" sx={{ color: '#64748b' }}>
+          Edite os indicadores, gráficos e segmentos exibidos em{' '}
+          <Box component="a" href="/dashboard-financeiro" target="_blank" sx={{ color: '#164993', fontWeight: 700, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
+            /dashboard-financeiro <ExternalLink size={12} />
+          </Box>
+        </Typography>
+        <Button variant="outlined" startIcon={<RefreshCw size={15} />} onClick={load} sx={{ borderRadius: 3, textTransform: 'none', fontWeight: 700, alignSelf: { xs: 'flex-start', sm: 'auto' } }}>
+          Recarregar tudo
+        </Button>
       </Stack>
 
-      {msg && <Alert severity={msg.type} onClose={() => setMsg(null)} sx={{ mb: 3, borderRadius: 3 }}>{msg.text}</Alert>}
+      {errorMsg && <Alert severity="error" onClose={() => setErrorMsg(null)} sx={{ mb: 3, borderRadius: 3 }}>{errorMsg}</Alert>}
 
       {/* Section 1: Header */}
-      <Paper elevation={0} sx={{ p: 3, borderRadius: 3, border: '1px solid #e2e8f0', mb: 3 }}>
-        <Typography variant="subtitle1" sx={{ fontWeight: 800, mb: 0.5 }}>Cabeçalho da Página</Typography>
-        <Typography variant="caption" sx={{ color: '#94a3b8', display: 'block', mb: 2 }}>Título, descrição e URL do PowerBI exibidos no topo da página.</Typography>
+      <SectionCard
+        title="Cabeçalho da Página"
+        description="Título, descrição e URL do PowerBI exibidos no topo da página."
+        sectionKey="header"
+        saving={savingSection}
+        saved={savedSection}
+        onSave={() => saveSection('header', { headerTitle, headerDescription, powerBiUrl, powerBiLabel, powerBiButtonColor, powerBiButtonTextColor })}
+      >
         <Stack spacing={2}>
-          <TextField label="Título Principal" value={data.headerTitle} onChange={e => setData(p => ({ ...p, headerTitle: e.target.value }))} size="small" fullWidth />
-          <TextField label="Descrição" value={data.headerDescription} onChange={e => setData(p => ({ ...p, headerDescription: e.target.value }))} size="small" fullWidth multiline minRows={2} />
+          <TextField label="Título Principal" value={headerTitle} onChange={e => setHeaderTitle(e.target.value)} size="small" fullWidth />
+          <TextField label="Descrição" value={headerDescription} onChange={e => setHeaderDescription(e.target.value)} size="small" fullWidth multiline minRows={2} />
           <TextField
             label="URL do PowerBI"
-            value={data.powerBiUrl}
-            onChange={e => setData(p => ({ ...p, powerBiUrl: e.target.value }))}
+            value={powerBiUrl}
+            onChange={e => setPowerBiUrl(e.target.value)}
             size="small"
             fullWidth
             placeholder="https://app.powerbi.com/view?r=..."
             helperText="Colar o URL de incorporação do relatório PowerBI"
           />
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+            <TextField
+              label="Texto do Botão PowerBI"
+              value={powerBiLabel}
+              onChange={e => setPowerBiLabel(e.target.value)}
+              size="small"
+              fullWidth
+              placeholder="Análise PowerBI Full"
+            />
+            <TextField
+              label="Cor do Botão PowerBI"
+              value={powerBiButtonColor}
+              onChange={e => setPowerBiButtonColor(e.target.value)}
+              size="small"
+              fullWidth
+              placeholder="#f2c811"
+              InputProps={{ startAdornment: <Box sx={{ width: 14, height: 14, borderRadius: '3px', bgcolor: powerBiButtonColor, border: '1px solid #e2e8f0', mr: 1, flexShrink: 0 }} /> }}
+            />
+            <TextField
+              label="Cor do Texto do Botão"
+              value={powerBiButtonTextColor}
+              onChange={e => setPowerBiButtonTextColor(e.target.value)}
+              size="small"
+              fullWidth
+              placeholder="#000000"
+              InputProps={{ startAdornment: <Box sx={{ width: 14, height: 14, borderRadius: '3px', bgcolor: powerBiButtonTextColor, border: '1px solid #e2e8f0', mr: 1, flexShrink: 0 }} /> }}
+            />
+          </Stack>
         </Stack>
-      </Paper>
+      </SectionCard>
 
       {/* Section 2: KPIs */}
-      <Paper elevation={0} sx={{ p: 3, borderRadius: 3, border: '1px solid #e2e8f0', mb: 3 }}>
-        <KpiEditor kpis={data.kpis} onChange={kpis => setData(p => ({ ...p, kpis }))} />
-      </Paper>
+      <SectionCard
+        title="Indicadores KPI"
+        description="Cards de métricas exibidos no topo do dashboard."
+        sectionKey="kpis"
+        saving={savingSection}
+        saved={savedSection}
+        onSave={() => saveSection('kpis', { kpis })}
+      >
+        <KpiEditor kpis={kpis} onChange={setKpis} />
+      </SectionCard>
 
       {/* Section 3: Chart data */}
-      <Paper elevation={0} sx={{ p: 3, borderRadius: 3, border: '1px solid #e2e8f0', mb: 3 }}>
-        <ChartEditor rows={data.chartData} onChange={chartData => setData(p => ({ ...p, chartData }))} />
-      </Paper>
+      <SectionCard
+        title="Dados do Gráfico"
+        description="Séries anuais de prémios, sinistros e lucro usadas no gráfico de barras."
+        sectionKey="chart"
+        saving={savingSection}
+        saved={savedSection}
+        onSave={() => saveSection('chart', { chartData, chartTitle })}
+      >
+        <Stack spacing={3}>
+          <TextField 
+            label="Título do Gráfico" 
+            value={chartTitle} 
+            onChange={e => setChartTitle(e.target.value)} 
+            size="small" 
+            fullWidth 
+            placeholder="Evolução de Prémios e Sinistralidade"
+          />
+          <ChartEditor rows={chartData} onChange={setChartData} />
+        </Stack>
+      </SectionCard>
 
       {/* Section 4: Business mix */}
-      <Paper elevation={0} sx={{ p: 3, borderRadius: 3, border: '1px solid #e2e8f0', mb: 3 }}>
-        <SegmentEditor segments={data.segments} onChange={segments => setData(p => ({ ...p, segments }))} />
+      <SectionCard
+        title="Mix de Negócio"
+        description="Segmentos do gráfico de rosca e nota de quota de mercado."
+        sectionKey="segments"
+        saving={savingSection}
+        saved={savedSection}
+        onSave={() => saveSection('segments', { segments, marketShareNote })}
+      >
+        <SegmentEditor segments={segments} onChange={setSegments} />
         <Divider sx={{ my: 3 }} />
         <TextField
           label="Nota de Quota de Mercado"
-          value={data.marketShareNote}
-          onChange={e => setData(p => ({ ...p, marketShareNote: e.target.value }))}
+          value={marketShareNote}
+          onChange={e => setMarketShareNote(e.target.value)}
           size="small"
           fullWidth
           placeholder="Liderança consolidada com 37% de quota de mercado GERAL em Angola."
         />
-      </Paper>
+      </SectionCard>
+
+      {/* Section 5: Extra action buttons */}
+      <SectionCard
+        title="Botões de Acção"
+        description="Botões adicionais exibidos ao lado do botão PowerBI no cabeçalho."
+        sectionKey="buttons"
+        saving={savingSection}
+        saved={savedSection}
+        onSave={() => saveSection('buttons', { buttons })}
+      >
+        <ButtonEditor buttons={buttons} onChange={setButtons} />
+      </SectionCard>
     </Box>
   );
 }
