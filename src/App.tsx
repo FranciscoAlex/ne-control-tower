@@ -100,7 +100,9 @@ import MediaGalleryEditor from './components/MediaGalleryEditor';
 import PoliticasEditor from './components/PoliticasEditor';
 import LegislacaoEditor from './components/LegislacaoEditor';
 import FinancialDashboardEditor from './components/FinancialDashboardEditor';
+import MacroIndicatorsEditor from './components/MacroIndicatorsEditor';
 import BackupManager from './components/BackupManager';
+import NewsletterEditor from './components/NewsletterEditor';
 import logoEnsaSrc from './assets/logo_ensa.png';
 
 // --- Types ---
@@ -114,7 +116,7 @@ type CommunicationDTO = {
   imageUrl?: string;
 };
 
-type ViewMode = 'DASHBOARD' | 'MAP' | 'SOBRE' | 'GOVERNANCA' | 'FINANCAS' | 'ASSEMBLEIAS' | 'COMUNICADOS' | 'NOTICIAS' | 'APOIO' | 'INDICADORES' | 'ORGANOGRAMA' | 'ESTATUTOS' | 'ORGAOS_SOCIAIS' | 'EXECUTIVE' | 'ANNUAL_REPORTS' | 'INVESTOR_DOCUMENTS' | 'RATINGS' | 'CALENDARIO' | 'ACIONISTAS' | 'PARTICIPADAS' | 'EVENTOS' | 'MERCADO' | 'VISUAL_INDICATORS' | 'CEO_MESSAGE' | 'CAROUSEL' | 'PLANO_ESTRATEGICO' | 'MEDIA_GALLERY' | 'POLITICAS' | 'LEGISLACAO' | 'MARCO_HISTORICO' | 'FINANCIAL_DASHBOARD';
+type ViewMode = 'DASHBOARD' | 'MAP' | 'SOBRE' | 'GOVERNANCA' | 'FINANCAS' | 'ASSEMBLEIAS' | 'COMUNICADOS' | 'NOTICIAS' | 'APOIO' | 'INDICADORES' | 'ORGANOGRAMA' | 'ESTATUTOS' | 'ORGAOS_SOCIAIS' | 'EXECUTIVE' | 'ANNUAL_REPORTS' | 'INVESTOR_DOCUMENTS' | 'RATINGS' | 'CALENDARIO' | 'ACIONISTAS' | 'PARTICIPADAS' | 'EVENTOS' | 'MERCADO' | 'VISUAL_INDICATORS' | 'CEO_MESSAGE' | 'CAROUSEL' | 'PLANO_ESTRATEGICO' | 'MEDIA_GALLERY' | 'POLITICAS' | 'LEGISLACAO' | 'MARCO_HISTORICO' | 'FINANCIAL_DASHBOARD' | 'MACRO_INDICATORS' | 'NEWSLETTER';
 
 const VIEW_PATHS: Record<ViewMode, string> = {
   DASHBOARD:     '/dashboard',
@@ -148,6 +150,8 @@ const VIEW_PATHS: Record<ViewMode, string> = {
   MARCO_HISTORICO: '/sobre/historia',
   PLANO_ESTRATEGICO: '/sobre/plano-estrategico',
   FINANCIAL_DASHBOARD: '/financas/dashboard-financeiro',
+  MACRO_INDICATORS: '/financas/indicadores-macroeconomicos',
+  NEWSLETTER:    '/investidores/newsletter',
 };
 
 const PATH_TO_VIEW: Record<string, ViewMode> = Object.fromEntries(
@@ -254,29 +258,43 @@ function ContentForm({ onSave, onCancel, title }: { onSave: (d: any) => void; on
 }
 
 // ---- Login Screen ----
-// Simple credential check — replace with a real auth endpoint when ready.
-const TOWER_USER = 'admin';
-const TOWER_PASS = 'ensa2025';
+// Authenticates against the API (/auth/login). Only accounts with the ADMIN role may enter.
+// The returned JWT is kept in sessionStorage ('ct_token') and attached to every API call (see main.tsx).
+const AUTH_LOGIN_URL = `${import.meta.env.VITE_API_BASE_URL || '/api/v1'}/auth/login`;
 
-function LoginScreen({ onLogin }: { onLogin: () => void }) {
+function LoginScreen({ onLogin, notice }: { onLogin: () => void; notice?: string }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useState(notice || '');
   const [loading, setLoading] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setError('');
-    setTimeout(() => {
-      if (username === TOWER_USER && password === TOWER_PASS) {
+    try {
+      const res = await fetch(AUTH_LOGIN_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ usernameOrEmail: username.trim(), password }),
+      });
+      const body = await res.json().catch(() => null);
+      const data = body?.data ?? body;
+      const roles: string[] = data?.user?.roles ?? [];
+      if (!res.ok || !data?.accessToken) {
+        setError('Utilizador ou palavra-passe incorrectos.');
+      } else if (!roles.some(r => r === 'ADMIN' || r === 'ROLE_ADMIN')) {
+        setError('Esta conta não tem permissão de administração.');
+      } else {
+        sessionStorage.setItem('ct_token', data.accessToken);
         sessionStorage.setItem('tower_auth', '1');
         onLogin();
-      } else {
-        setError('Utilizador ou palavra-passe incorrectos.');
       }
+    } catch {
+      setError('Não foi possível contactar o servidor. Tente novamente.');
+    } finally {
       setLoading(false);
-    }, 400);
+    }
   };
 
   return (
@@ -364,14 +382,33 @@ function LoginScreen({ onLogin }: { onLogin: () => void }) {
 
 function App() {
   const [authenticated, setAuthenticated] = useState(
-    () => sessionStorage.getItem('tower_auth') === '1'
+    () => sessionStorage.getItem('tower_auth') === '1' && !!sessionStorage.getItem('ct_token')
   );
+  const [notice, setNotice] = useState('');
+
+  // main.tsx fires this when the API answers 401 (token expired or invalid)
+  useEffect(() => {
+    const onExpired = () => {
+      setNotice('A sessão expirou. Inicie sessão novamente.');
+      setAuthenticated(false);
+    };
+    window.addEventListener('ct-session-expired', onExpired);
+    return () => window.removeEventListener('ct-session-expired', onExpired);
+  }, []);
 
   if (!authenticated) {
-    return <LoginScreen onLogin={() => setAuthenticated(true)} />;
+    return <LoginScreen notice={notice} onLogin={() => { setNotice(''); setAuthenticated(true); }} />;
   }
 
-  return <AppShell onLogout={() => { sessionStorage.removeItem('tower_auth'); setAuthenticated(false); }} />;
+  return (
+    <AppShell
+      onLogout={() => {
+        sessionStorage.removeItem('tower_auth');
+        sessionStorage.removeItem('ct_token');
+        setAuthenticated(false);
+      }}
+    />
+  );
 }
 
 function AppShell({ onLogout }: { onLogout: () => void }) {
@@ -525,6 +562,7 @@ function AppShell({ onLogout }: { onLogout: () => void }) {
         { id: 'FINANCIAL_DASHBOARD', text: 'Dashboard Financeiro', icon: <TrendingUp size={18} /> },
         { id: 'RATINGS', text: 'Ratings e Notações', icon: <Activity size={18} /> },
         { id: 'MERCADO', text: 'Análise de Mercado', icon: <TrendingUp size={18} /> },
+        { id: 'MACRO_INDICATORS', text: 'Indicadores Macroeconómicos', icon: <Globe size={18} /> },
         { id: 'VISUAL_INDICATORS', text: 'Indicadores Visuais', icon: <PieChart size={18} /> },
       ]
     },
@@ -536,6 +574,7 @@ function AppShell({ onLogout }: { onLogout: () => void }) {
     { id: 'ASSEMBLEIAS', text: 'Assembleias Gerais', icon: <Users size={20} /> },
     { id: 'CALENDARIO', text: 'Calendário de Divulgações', icon: <History size={20} /> },
     { id: 'EVENTOS', text: 'Eventos Corporativos', icon: <CalendarDays size={20} /> },
+    { id: 'NEWSLETTER', text: 'Newsletter', icon: <Newspaper size={20} /> },
 
     { type: 'header', text: 'Biblioteca' },
     { id: 'MEDIA_GALLERY', text: 'Galeria de Ficheiros', icon: <Image size={20} /> },
@@ -706,6 +745,8 @@ function AppShell({ onLogout }: { onLogout: () => void }) {
                   GOVERNANCA: 'Governação',
                   FINANCAS: 'Relatórios Financeiros',
                   FINANCIAL_DASHBOARD: 'Dashboard Financeiro',
+                  MACRO_INDICATORS: 'Indicadores Macroeconómicos',
+                  NEWSLETTER: 'Newsletter',
                   MAP: 'Arquitectura Geral',
                 }[viewMode] ?? viewMode}
               </Typography>
@@ -982,6 +1023,8 @@ function AppShell({ onLogout }: { onLogout: () => void }) {
             <VisualIndicatorsEditor />
           ) : viewMode === 'FINANCIAL_DASHBOARD' ? (
             <FinancialDashboardEditor />
+          ) : viewMode === 'MACRO_INDICATORS' ? (
+            <MacroIndicatorsEditor />
           ) : viewMode === 'MEDIA_GALLERY' ? (
             <MediaGalleryEditor />
           ) : viewMode === 'CEO_MESSAGE' ? (
@@ -996,6 +1039,8 @@ function AppShell({ onLogout }: { onLogout: () => void }) {
             <PoliticasEditor />
           ) : viewMode === 'LEGISLACAO' ? (
             <LegislacaoEditor />
+          ) : viewMode === 'NEWSLETTER' ? (
+            <NewsletterEditor />
           ) : (
             <Paper sx={{ p: 10, textAlign: 'center', borderRadius: 5, border: '1px solid #f1f5f9', bgcolor: 'white' }}>
               <Box sx={{ mb: 3, opacity: 0.2 }}>

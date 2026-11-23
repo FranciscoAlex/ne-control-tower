@@ -6,9 +6,11 @@ import {
   Chip,
   CircularProgress,
   Collapse,
+  FormControlLabel,
   IconButton,
   Paper,
   Stack,
+  Switch,
   Tab,
   Tabs,
   Table,
@@ -29,6 +31,7 @@ const API_BASE = `${import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/
 const CAT_CARDS   = 'MERCADO_ANALISE';   // 4 key metric cards (P/E, Dividend Yield, etc.)
 const CAT_TICKER  = 'MERCADO_TICKER';    // Market ticker strip (BODIVA Ind., USD/AOA, etc.)
 const CAT_PERF    = 'MERCADO_PERFORMANCE'; // Historical performance (ENSA Stock price)
+const CAT_DAILY   = 'MERCADO_DIARIO';    // Daily manual overrides (Negócios Realizados, Volume Total)
 
 type Indicator = {
   id?: number;
@@ -238,41 +241,119 @@ export default function MercadoEditor() {
   const [cards, setCards]     = useState<Indicator[]>([]);
   const [ticker, setTicker]   = useState<Indicator[]>([]);
   const [perf, setPerf]       = useState<Indicator[]>([]);
+  const [daily, setDaily]     = useState<Indicator[]>([]);
+  const [dailyNegValue, setDailyNegValue] = useState('');
+  const [dailyVolValue, setDailyVolValue] = useState('');
+  const [savingDaily, setSavingDaily]     = useState(false);
   const [loading, setLoading] = useState(true);
   const [seedingCards,  setSeedingCards]  = useState(false);
   const [seedingTicker, setSeedingTicker] = useState(false);
   const [seedingPerf,   setSeedingPerf]   = useState(false);
   const [importingCsv, setImportingCsv]   = useState(false);
   const [globalMsg, setGlobalMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [tickerVisible, setTickerVisible] = useState<boolean | null>(null);
+  const [savingTickerVisible, setSavingTickerVisible] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Site-wide on/off for the indicators bar — stored in card-visuals (showMarketTicker)
+  useEffect(() => {
+    fetch(`${API_BASE}/card-visuals`)
+      .then((r) => r.json())
+      .then((d) => setTickerVisible(!!d?.showMarketTicker))
+      .catch(() => setTickerVisible(null));
+  }, []);
+
+  const handleToggleTicker = async (visible: boolean) => {
+    setSavingTickerVisible(true);
+    setTickerVisible(visible);
+    try {
+      // Re-read and merge so the other card-visuals settings stay as they are
+      const current = await fetch(`${API_BASE}/card-visuals`).then((r) => {
+        if (!r.ok) throw new Error();
+        return r.json();
+      });
+      const res = await fetch(`${API_BASE}/card-visuals`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...current, showMarketTicker: visible }),
+      });
+      if (!res.ok) throw new Error();
+      setGlobalMsg({ type: 'success', text: visible ? 'Barra de indicadores activada no site.' : 'Barra de indicadores desactivada no site.' });
+    } catch {
+      setTickerVisible(!visible);
+      setGlobalMsg({ type: 'error', text: 'Erro ao guardar a visibilidade da barra de indicadores.' });
+    } finally {
+      setSavingTickerVisible(false);
+    }
+  };
 
   const getActiveList = () => {
     if (tab === 0) return cards;
     if (tab === 1) return ticker;
-    return perf;
+    if (tab === 2) return perf;
+    return daily;
   };
   const setActiveListFn = (newList: Indicator[] | ((prev: Indicator[]) => Indicator[])) => {
     if (tab === 0) setCards(newList as any);
     else if (tab === 1) setTicker(newList as any);
-    else setPerf(newList as any);
+    else if (tab === 2) setPerf(newList as any);
+    else setDaily(newList as any);
   };
   const activeList = getActiveList();
   const setActiveList = setActiveListFn;
-  const activeCategory = tab === 0 ? CAT_CARDS : tab === 1 ? CAT_TICKER : CAT_PERF;
+  const activeCategory = tab === 0 ? CAT_CARDS : tab === 1 ? CAT_TICKER : tab === 2 ? CAT_PERF : CAT_DAILY;
 
   const load = async () => {
     setLoading(true);
     try {
-      const [rCards, rTicker, rPerf] = await Promise.all([
+      const [rCards, rTicker, rPerf, rDaily] = await Promise.all([
         fetch(`${API_BASE}/business-indicators?category=${CAT_CARDS}`),
         fetch(`${API_BASE}/business-indicators?category=${CAT_TICKER}`),
         fetch(`${API_BASE}/business-indicators?category=${CAT_PERF}`),
+        fetch(`${API_BASE}/business-indicators?category=${CAT_DAILY}`),
       ]);
       setCards(await rCards.json());
       setTicker(await rTicker.json());
       setPerf(await rPerf.json());
+      const dailyItems: Indicator[] = await rDaily.json();
+      setDaily(dailyItems);
+      const neg = dailyItems.find(i => i.title === 'negociosRealizados');
+      const vol = dailyItems.find(i => i.title === 'volumeTotal');
+      setDailyNegValue(neg?.indicatorValue || '');
+      setDailyVolValue(vol?.indicatorValue || '');
     } catch { setGlobalMsg({ type: 'error', text: 'Erro ao carregar dados.' }); }
     finally { setLoading(false); }
+  };
+
+  const handleSaveDaily = async () => {
+    setSavingDaily(true);
+    try {
+      const fields = [
+        { key: 'negociosRealizados', value: dailyNegValue },
+        { key: 'volumeTotal',        value: dailyVolValue },
+      ];
+      const updated: Indicator[] = [...daily];
+      for (const f of fields) {
+        const existing = daily.find(i => i.title === f.key);
+        const payload: Indicator = {
+          ...(existing || { title: f.key, numericValue: null, periodYear: new Date().getFullYear(), periodQuarter: null, category: CAT_DAILY, unit: '' }),
+          indicatorValue: f.value,
+        };
+        const method = existing?.id ? 'PUT' : 'POST';
+        const url = existing?.id ? `${API_BASE}/business-indicators/${existing.id}` : `${API_BASE}/business-indicators`;
+        const r = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+        if (!r.ok) throw new Error();
+        const saved: Indicator = await r.json();
+        const idx = updated.findIndex(x => x.title === f.key);
+        if (idx >= 0) updated[idx] = saved; else updated.push(saved);
+      }
+      setDaily(updated);
+      setGlobalMsg({ type: 'success', text: 'Dados diários guardados com sucesso.' });
+    } catch {
+      setGlobalMsg({ type: 'error', text: 'Erro ao guardar dados diários.' });
+    } finally {
+      setSavingDaily(false);
+    }
   };
 
   useEffect(() => { load(); }, []);
@@ -359,7 +440,7 @@ export default function MercadoEditor() {
         <Box>
           <Typography variant="body2" sx={{ color: '#64748b', mt: 0.5 }}>Indicadores e ticker de mercado exibidos na página inicial.</Typography>
         </Box>
-        {tab !== 2 && (
+        {tab < 2 && (
           <Button variant="contained" startIcon={<Plus size={16} />} onClick={addNew} sx={{ borderRadius: 3, textTransform: 'none', fontWeight: 700, height: 40 }}>
             Novo Indicador
           </Button>
@@ -374,10 +455,52 @@ export default function MercadoEditor() {
         <Tab label={<Stack direction="row" spacing={1} alignItems="center"><span>Cartões de Análise</span><Chip label={cards.length} size="small" sx={{ height: 18, fontSize: '0.65rem', fontWeight: 700, bgcolor: '#eef2ff', color: '#4338ca' }} /></Stack>} />
         <Tab label={<Stack direction="row" spacing={1} alignItems="center"><span>Ticker do Mercado</span><Chip label={ticker.length} size="small" sx={{ height: 18, fontSize: '0.65rem', fontWeight: 700, bgcolor: '#f0fdfa', color: '#0f766e' }} /></Stack>} />
         <Tab label={<Stack direction="row" spacing={1} alignItems="center"><span>Desempenho (Histórico)</span><Chip label={perf.length} size="small" sx={{ height: 18, fontSize: '0.65rem', fontWeight: 700, bgcolor: '#fffbeb', color: '#b45309' }} /></Stack>} />
+        <Tab label={<Stack direction="row" spacing={1} alignItems="center"><span>Dados Diários</span></Stack>} />
       </Tabs>
 
       {loading ? (
         <Box sx={{ display: 'flex', justifyContent: 'center', py: 8 }}><CircularProgress /></Box>
+      ) : tab === 3 ? (
+        <Stack spacing={3}>
+          <Alert severity="info" sx={{ borderRadius: 3 }}>
+            Estes valores sobrepõem os calculados automaticamente na página inicial para <strong>hoje</strong>.
+            Deixe em branco para usar os valores automáticos.
+          </Alert>
+          <Paper sx={{ p: 3, borderRadius: 4, border: '1px solid #e2e8f0', borderLeft: '4px solid #8b5cf6' }}>
+            <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 2 }}>Indicadores do Dia</Typography>
+            <Stack spacing={2}>
+              <TextField
+                label="Negócios Realizados"
+                value={dailyNegValue}
+                onChange={e => setDailyNegValue(e.target.value)}
+                size="small"
+                fullWidth
+                placeholder="ex: ~ 2.400 acções"
+                helperText="Substitui o valor calculado automaticamente de Negócios Realizados"
+              />
+              <TextField
+                label="Volume Total"
+                value={dailyVolValue}
+                onChange={e => setDailyVolValue(e.target.value)}
+                size="small"
+                fullWidth
+                placeholder="ex: ~ 24.000 acções"
+                helperText="Substitui o valor calculado automaticamente de Volume Total"
+              />
+              <Box>
+                <Button
+                  variant="contained"
+                  onClick={handleSaveDaily}
+                  disabled={savingDaily}
+                  startIcon={savingDaily ? <CircularProgress size={16} /> : <Check size={16} />}
+                  sx={{ borderRadius: 3, textTransform: 'none', fontWeight: 700 }}
+                >
+                  Guardar Dados Diários
+                </Button>
+              </Box>
+            </Stack>
+          </Paper>
+        </Stack>
       ) : activeList.length === 0 ? (
         <Paper sx={{ p: 6, textAlign: 'center', borderRadius: 4, border: '1px solid #e2e8f0' }}>
           <Typography variant="body2" sx={{ color: '#94a3b8', mb: 2 }}>
@@ -407,10 +530,39 @@ export default function MercadoEditor() {
             </Alert>
           )}
           {tab === 1 && (
-            <Alert severity="info" sx={{ mb: 2, borderRadius: 3 }}>
-              Estes itens aparecem no <strong>ticker de cotações</strong> da página inicial.
-              O <strong>Valor</strong> é a cotação/taxa, a <strong>Unidade</strong> é a variação (ex: +1.15%).
-            </Alert>
+            <>
+              <Paper elevation={0} sx={{ p: 2, mb: 2, borderRadius: 3, border: '1px solid #e2e8f0', bgcolor: tickerVisible ? '#f0fdfa' : '#f8fafc' }}>
+                <FormControlLabel
+                  control={
+                    <Switch
+                      checked={!!tickerVisible}
+                      onChange={(e) => handleToggleTicker(e.target.checked)}
+                      disabled={tickerVisible === null || savingTickerVisible}
+                    />
+                  }
+                  label={
+                    <Box>
+                      <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                        Mostrar barra de indicadores no site {savingTickerVisible && <CircularProgress size={12} sx={{ ml: 1 }} />}
+                      </Typography>
+                      <Typography variant="caption" sx={{ color: '#64748b' }}>
+                        {tickerVisible === null
+                          ? 'Não foi possível ler o estado actual.'
+                          : tickerVisible
+                            ? 'Activa — visível no topo de todas as páginas, em computador e telemóvel.'
+                            : 'Desactivada — a barra não aparece no site.'}
+                      </Typography>
+                    </Box>
+                  }
+                />
+              </Paper>
+              <Alert severity="info" sx={{ mb: 2, borderRadius: 3 }}>
+                A <strong>barra de indicadores</strong> do site usa valores reais, obtidos automaticamente:
+                <strong> USD/AOA</strong>, <strong>EUR/AOA</strong> e <strong>Taxa BNA</strong> (BNA), <strong>Acções ENSA</strong> e
+                <strong> volume do dia</strong> (BODIVA) e <strong>Petróleo Brent</strong> (Yahoo Finance). Os valores desses itens nesta lista
+                não são usados — adicione aqui apenas indicadores extra (Valor = cotação/taxa, Unidade = variação, ex: +1.15%).
+              </Alert>
+            </>
           )}
           {tab === 2 ? (
             <Stack spacing={2} sx={{ mb: 2 }}>

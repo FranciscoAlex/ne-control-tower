@@ -21,6 +21,7 @@ import {
 import { Upload, FileUp, Image as ImageIcon, FileText, RefreshCw, Copy, Eye, Trash2, ArchiveRestore } from 'lucide-react';
 import JSZip from 'jszip';
 import PageUrlBanner from './PageUrlBanner';
+import LazyImage from './LazyImage';
 
 type AssetItem = {
   name: string;
@@ -283,32 +284,90 @@ export default function MediaGalleryEditor() {
       const zip = new JSZip();
       const imagesFolder = zip.folder('imagens')!;
       const filesFolder = zip.folder('ficheiros')!;
+
       let done = 0;
-      for (const item of allItems) {
-        const ext = getExtension(item);
-        const isImg = ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'svg'].includes(ext);
-        try {
-          const res = await fetch(item.url);
-          if (res.ok) {
+      let added = 0;
+      const failures: string[] = [];
+      const usedNames = new Set<string>();
+
+      // Fetching is the slow part — download a few files at a time.
+      const queue = [...allItems];
+      const worker = async () => {
+        for (;;) {
+          const item = queue.shift();
+          if (!item) return;
+          const ext = getExtension(item);
+          const isImg = ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'svg'].includes(ext);
+          try {
+            const res = await fetch(item.url, { cache: 'no-store' });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
             const blob = await res.blob();
-            const folder = isImg ? imagesFolder : filesFolder;
-            folder.file(item.name, blob);
+            if (blob.size === 0) throw new Error('ficheiro vazio');
+
+            // Two assets can share a filename in different folders — keep both
+            let entryName = item.name;
+            let n = 2;
+            while (usedNames.has(`${isImg ? 'i' : 'f'}/${entryName}`)) {
+              const dot = item.name.lastIndexOf('.');
+              entryName = dot > 0
+                ? `${item.name.slice(0, dot)}(${n})${item.name.slice(dot)}`
+                : `${item.name}(${n})`;
+              n++;
+            }
+            usedNames.add(`${isImg ? 'i' : 'f'}/${entryName}`);
+
+            (isImg ? imagesFolder : filesFolder).file(entryName, blob);
+            added++;
+          } catch (err) {
+            failures.push(`${item.name} (${err instanceof Error ? err.message : 'erro'})`);
+          } finally {
+            done++;
+            // Reserve the last 10% for the compression step
+            setBackupProgress(Math.round((done / allItems.length) * 90));
           }
-        } catch {
-          // skip files that fail to fetch
         }
-        done++;
-        setBackupProgress(Math.round((done / allItems.length) * 100));
+      };
+      await Promise.all(Array.from({ length: Math.min(4, allItems.length) }, worker));
+
+      if (added === 0) {
+        setMsg({
+          type: 'error',
+          text: `Backup cancelado: nenhum dos ${allItems.length} ficheiro(s) pôde ser descarregado. `
+            + `Primeiro erro: ${failures[0] || 'desconhecido'}. Verifique se os URLs da galeria estão acessíveis.`,
+        });
+        return;
       }
-      const zipBlob = await zip.generateAsync({ type: 'blob' });
+
+      const zipBlob = await zip.generateAsync(
+        { type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } },
+        (meta) => setBackupProgress(90 + Math.round(meta.percent / 10)),
+      );
+
+      if (zipBlob.size < 1024) {
+        setMsg({ type: 'error', text: 'O ZIP gerado ficou vazio. Nenhum ficheiro foi escrito — verifique a consola.' });
+        return;
+      }
+
+      // Keep the object URL alive until the browser has actually pulled the blob:
+      // revoking it right after click() produces a truncated / empty download.
+      const href = URL.createObjectURL(zipBlob);
       const a = document.createElement('a');
-      a.href = URL.createObjectURL(zipBlob);
+      a.href = href;
       a.download = `backup-galeria-${new Date().toISOString().slice(0, 10)}.zip`;
+      a.rel = 'noopener';
+      document.body.appendChild(a);
       a.click();
-      URL.revokeObjectURL(a.href);
-      setMsg({ type: 'success', text: `Backup concluído. ${allItems.length} ficheiro(s) incluídos.` });
-    } catch {
-      setMsg({ type: 'error', text: 'Erro ao gerar backup.' });
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(href), 60000);
+
+      setMsg({
+        type: failures.length > 0 ? 'error' : 'success',
+        text: `Backup concluído: ${added}/${allItems.length} ficheiro(s), ${formatBytes(String(zipBlob.size))}.`
+          + (failures.length > 0 ? ` ${failures.length} falhou(aram): ${failures.slice(0, 3).join(', ')}${failures.length > 3 ? '…' : ''}` : ''),
+      });
+    } catch (err) {
+      console.error('[backup] falhou', err);
+      setMsg({ type: 'error', text: `Erro ao gerar backup: ${err instanceof Error ? err.message : 'desconhecido'}` });
     } finally {
       setBackingUp(false);
       setBackupProgress(0);
@@ -594,13 +653,7 @@ export default function MediaGalleryEditor() {
                 }}
               >
                 {tab === 0 ? (
-                  <Box
-                    component="img"
-                    src={item.url}
-                    alt={item.name}
-                    loading="lazy"
-                    sx={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                  />
+                  <LazyImage src={item.url} alt={item.name} fit="contain" padding={6} />
                 ) : (
                   <Stack spacing={1} alignItems="center" justifyContent="center">
                     <FileText size={34} color="#475569" />
@@ -736,7 +789,7 @@ export default function MediaGalleryEditor() {
                   >
                     <Box sx={{ width: '100%', aspectRatio: '4/3', borderRadius: 1.5, bgcolor: '#f8fafc', border: '1px solid #e2e8f0', mb: 0.8, overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                       {isImg ? (
-                        <Box component="img" src={item.url} alt={item.name} loading="lazy" sx={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                        <LazyImage src={item.url} alt={item.name} fit="contain" padding={5} />
                       ) : (
                         <Stack spacing={0.5} alignItems="center">
                           <FileText size={28} color="#475569" />
@@ -767,7 +820,37 @@ export default function MediaGalleryEditor() {
             const isText = ext === 'csv' || ext === 'txt';
 
             if (isImage) {
-              return <Box component="img" src={previewItem.url} alt={previewItem.name} sx={{ width: '100%', maxHeight: 640, objectFit: 'contain' }} />;
+              return (
+                <Box
+                  sx={{
+                    width: '100%',
+                    minHeight: 320,
+                    maxHeight: 'calc(100vh - 260px)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    bgcolor: '#f1f5f9',
+                    borderRadius: 2,
+                    p: 1.5,
+                    boxSizing: 'border-box',
+                  }}
+                >
+                  <Box
+                    component="img"
+                    src={previewItem.url}
+                    alt={previewItem.name}
+                    decoding="async"
+                    sx={{
+                      display: 'block',
+                      width: 'auto',
+                      height: 'auto',
+                      maxWidth: '100%',
+                      maxHeight: 'calc(100vh - 292px)',
+                      objectFit: 'contain',
+                    }}
+                  />
+                </Box>
+              );
             }
             if (isPdf) {
               return <Box component="iframe" src={previewItem.url} title={previewItem.name} sx={{ width: '100%', height: 600, border: 'none' }} />;

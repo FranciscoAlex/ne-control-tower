@@ -7,6 +7,10 @@ import {
   Chip,
   CircularProgress,
   Collapse,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
   Divider,
   FormControlLabel,
   FormGroup,
@@ -16,25 +20,34 @@ import {
   Tab,
   Tabs,
   TextField,
+  Tooltip,
   Typography,
   alpha,
 } from '@mui/material';
 import {
+  ArrowDown,
+  ArrowUp,
   Check,
   CheckSquare,
   ChevronDown,
   ChevronRight,
+  FileText,
   Image,
   Link,
   ListChecks,
+  Move,
   Pencil,
   Plus,
+  Star,
+  Tags,
   Trash2,
   Upload,
   X,
 } from 'lucide-react';
+import ImagePositionDialog from './ImagePositionDialog';
 import PageUrlBanner from './PageUrlBanner';
 import RichTextEditor from './RichTextEditor';
+import InlineRichText from './InlineRichText';
 import SharedFilePicker from './SharedFilePicker';
 import MarkdownRenderer from './MarkdownRenderer';
 
@@ -62,8 +75,76 @@ export const DISPLAY_SECTIONS = [
   { key: 'RELATORIOS',  label: 'Relatórios (/ensa/relatorios)' },
 ];
 
+// Special token stored in displaySections: marks the item as the featured
+// (primary) news on the home page. Not a section — kept out of DISPLAY_SECTIONS.
+export const FEATURED_KEY = 'DESTAQUE';
+
+/** Builds a URL-friendly slug so articles get a readable link instead of /90.html */
+function slugifyTitle(title: string): string {
+  return (title || '')
+    .replace(/<[^>]*>/g, '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60);
+}
+
+// ---- Cover-image focal point ----
+// Stored inside imageUrl as a fragment: "/uploads/x.jpg#pos=30-45" means CSS
+// object-position "30% 45%". Fragments never reach the server, so the image
+// URL keeps working everywhere and no backend field is required. The public
+// site (App.tsx / PressReleases / NewsDetail) parses the same format.
+const IMG_POS_RE = /#pos=(\d{1,3})-(\d{1,3})$/;
+
+/** CSS object-position encoded in the URL, or centre when absent. */
+function imagePosOf(url: string): string {
+  const m = (url || '').match(IMG_POS_RE);
+  return m ? `${m[1]}% ${m[2]}%` : '50% 50%';
+}
+
+/** The URL without the focal-point fragment (safe to use as <img src>). */
+function imageSrcOf(url: string): string {
+  return (url || '').replace(IMG_POS_RE, '');
+}
+
+/** Re-encode a chosen object-position ("30% 45%") into the URL fragment. */
+function withImagePos(url: string, position: string): string {
+  const clean = imageSrcOf(url);
+  if (!clean) return clean;
+  const parts = position.trim().split(/\s+/);
+  const x = Math.round(parseFloat(parts[0]));
+  const y = Math.round(parseFloat(parts[1] ?? parts[0]));
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return clean;
+  return `${clean}#pos=${x}-${y}`;
+}
+
+/** Plain-text version of a possibly-HTML title, for list headers. */
+function stripHtml(html: string): string {
+  return html ? html.replace(/<[^>]*>/g, '') : '';
+}
+
 const COMM_TYPES = ['PressRelease', 'NotaImprensa', 'Comunicado', 'Notícia', 'Aviso', 'Outro'];
-const CATEGORIES = ['Finanças', 'Resultados', 'Corporativo', 'Operacional', 'Estratégia', 'Governança', 'Outro'];
+
+// ---- Categories ----
+// Managed in the "Categorias" dialog and stored by the API (/communication-categories).
+// All appear as filters on the site's /comunicados page in this order; the featured
+// one (★) is shown in its own colour. Items store the category name.
+type CommCategory = { id: string; name: string; featured: boolean };
+
+// Used only while the API list is loading or unreachable (same as the API default)
+const DEFAULT_CATEGORIES: CommCategory[] = [
+  { id: 'comunicado-ao-mercado', name: 'Comunicado ao Mercado', featured: true },
+  ...['Finanças', 'Resultados', 'Corporativo', 'Operacional', 'Estratégia', 'Governança', 'Outro']
+    .map(name => ({ id: slugifyTitle(name), name, featured: false })),
+];
+
+/** Category options for a select; keeps an item's current category even if it is no longer managed. */
+function categoryOptions(names: string[], current: string): string[] {
+  return current && !names.includes(current) ? [...names, current] : names;
+}
 
 const TYPE_COLORS: Record<string, string> = {
   PressRelease: '#164993',
@@ -120,6 +201,8 @@ function SectionCheckboxes({ value, onChange, disabled }: {
   const toggle = (key: string) => {
     const next = new Set(active);
     next.has(key) ? next.delete(key) : next.add(key);
+    // Featured only makes sense for items shown on the home page
+    if (key === 'HOME' && !next.has('HOME')) next.delete(FEATURED_KEY);
     onChange(setToSections(next));
   };
   return (
@@ -137,6 +220,28 @@ function SectionCheckboxes({ value, onChange, disabled }: {
           />
         ))}
       </FormGroup>
+      <FormControlLabel
+        control={
+          <Checkbox
+            size="small"
+            checked={active.has(FEATURED_KEY)}
+            onChange={() => toggle(FEATURED_KEY)}
+            disabled={disabled || !active.has('HOME')}
+            sx={{ p: 0.5, color: '#f59e0b', '&.Mui-checked': { color: '#f59e0b' } }}
+          />
+        }
+        label={
+          <Typography variant="caption" sx={{ fontWeight: 700, color: '#b45309' }}>
+            ★ Notícia principal (destaque na página inicial)
+          </Typography>
+        }
+        sx={{ mt: 0.5 }}
+      />
+      {!active.has('HOME') && (
+        <Typography variant="caption" sx={{ display: 'block', color: '#94a3b8' }}>
+          Active "Página Inicial" para poder marcar como notícia principal.
+        </Typography>
+      )}
     </Box>
   );
 }
@@ -149,10 +254,12 @@ function CommunicationCard({
   selectMode,
   selected,
   onToggleSelect,
+  categoryNames,
 }: {
   comm: Communication;
   onSave: (c: Communication) => Promise<void>;
   onDelete: (id: number) => Promise<void>;
+  categoryNames: string[];
   selectMode?: boolean;
   selected?: boolean;
   onToggleSelect?: (id: number) => void;
@@ -164,6 +271,8 @@ function CommunicationCard({
   const [uploading, setUploading] = useState(false);
   const [uploadingCover, setUploadingCover] = useState(false);
   const [imageLibraryOpen, setImageLibraryOpen] = useState(false);
+  const [fileLibraryOpen, setFileLibraryOpen] = useState(false);
+  const [posDialogOpen, setPosDialogOpen] = useState(false);
   const [msg, setMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -217,6 +326,7 @@ function CommunicationCard({
       const saved = await res.json();
       setData(p => ({ ...p, imageUrl: saved.url || saved.imageUrl || p.imageUrl }));
       setMsg({ type: 'success', text: `Imagem "${file.name}" carregada para biblioteca e aplicada.` });
+      setPosDialogOpen(true); // let the editor frame the image straight away
     } catch {
       setMsg({ type: 'error', text: 'Erro ao carregar imagem de capa.' });
     } finally {
@@ -251,7 +361,7 @@ function CommunicationCard({
           )}
           <Box>
             <Typography variant="subtitle1" sx={{ fontWeight: 800, color: '#1e293b' }}>
-              {data.title || '(sem título)'}
+              {stripHtml(data.title) || '(sem título)'}
             </Typography>
             <Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 0.3, flexWrap: 'wrap' }}>
               <Chip
@@ -272,6 +382,9 @@ function CommunicationCard({
               {DISPLAY_SECTIONS.filter(s => activeSections.has(s.key)).map(s => (
                 <Chip key={s.key} label={s.key} size="small" sx={{ height: 16, fontWeight: 700, fontSize: '0.6rem', bgcolor: '#dcfce7', color: '#166534' }} />
               ))}
+              {activeSections.has(FEATURED_KEY) && (
+                <Chip label="★ PRINCIPAL" size="small" sx={{ height: 16, fontWeight: 800, fontSize: '0.6rem', bgcolor: '#fef3c7', color: '#b45309' }} />
+              )}
             </Stack>
           </Box>
         </Stack>
@@ -309,13 +422,12 @@ function CommunicationCard({
           {/* Metadata row */}
           <Typography variant="overline" sx={{ fontWeight: 800, color: '#64748b', letterSpacing: 1.5 }}>Metadados</Typography>
           <Stack spacing={2} sx={{ mt: 1.5, mb: 3 }}>
-            <TextField
+            <InlineRichText
               label="Título *"
               value={data.title}
-              onChange={e => setData(p => ({ ...p, title: e.target.value }))}
+              onChange={html => setData(p => ({ ...p, title: html }))}
               disabled={!editing}
-              fullWidth
-              size="small"
+              placeholder="Título da notícia..."
             />
             <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
               <TextField
@@ -340,7 +452,7 @@ function CommunicationCard({
                 sx={{ minWidth: 150 }}
                 SelectProps={{ native: true }}
               >
-                {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+                {categoryOptions(categoryNames, data.category).map(c => <option key={c} value={c}>{c}</option>)}
               </TextField>
               <TextField
                 label="Data de Publicação"
@@ -381,8 +493,19 @@ function CommunicationCard({
                 InputProps={{ startAdornment: data.documentUrl ? <Link size={14} color="#94a3b8" style={{ marginRight: 6, flexShrink: 0 }} /> : undefined }}
               />
             </Stack>
-            {/* File upload */}
-            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems="flex-end">
+            {/* Document: pick from library (works before saving) or upload directly */}
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems="center" flexWrap="wrap">
+              {editing && (
+                <Button
+                  size="small"
+                  variant="outlined"
+                  startIcon={<FileText size={14} />}
+                  onClick={() => setFileLibraryOpen(true)}
+                  sx={{ borderRadius: 2, textTransform: 'none', fontSize: 12, whiteSpace: 'nowrap' }}
+                >
+                  Biblioteca de Documentos (PDF)
+                </Button>
+              )}
               {editing && comm.id && (
                 <>
                   <Button
@@ -398,10 +521,24 @@ function CommunicationCard({
                   <input ref={fileInputRef} type="file" style={{ display: 'none' }} onChange={handleFileUpload} />
                 </>
               )}
-              {editing && !comm.id && (
-                <Typography variant="caption" sx={{ color: '#f59e0b' }}>⚠ Guarde primeiro para fazer upload</Typography>
+              {data.documentUrl && (
+                <Button
+                  size="small"
+                  href={data.documentUrl}
+                  target="_blank"
+                  rel="noopener"
+                  startIcon={<FileText size={14} />}
+                  sx={{ borderRadius: 2, textTransform: 'none', fontSize: 12 }}
+                >
+                  Abrir documento
+                </Button>
               )}
             </Stack>
+            {data.documentUrl && (
+              <Typography variant="caption" sx={{ color: '#059669', fontWeight: 600 }}>
+                ✓ Documento anexado — será apresentado dentro da notícia no site.
+              </Typography>
+            )}
             <TextField
               label="URL da Imagem"
               value={data.imageUrl}
@@ -425,16 +562,29 @@ function CommunicationCard({
                     >
                       Biblioteca
                     </Button>
+                    {data.imageUrl && (
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        startIcon={<Move size={14} />}
+                        onClick={() => setPosDialogOpen(true)}
+                        sx={{ borderRadius: 2, textTransform: 'none', fontSize: 12, whiteSpace: 'nowrap' }}
+                      >
+                        Ajustar Enquadramento
+                      </Button>
+                    )}
                   </>
                 )}
                 {data.imageUrl && (
                   <Box
                     component="img"
-                    src={data.imageUrl}
+                    src={imageSrcOf(data.imageUrl)}
                     sx={{
                       height: 80,
                       maxWidth: 160,
+                      width: 160,
                       objectFit: 'cover',
+                      objectPosition: imagePosOf(data.imageUrl),
                       borderRadius: 2,
                       border: '1px solid #e2e8f0',
                       bgcolor: '#f8fafc',
@@ -445,14 +595,42 @@ function CommunicationCard({
             )}
           </Stack>
 
+          <ImagePositionDialog
+            open={posDialogOpen}
+            src={imageSrcOf(data.imageUrl) || null}
+            initialPosition={imagePosOf(data.imageUrl)}
+            title="Ajustar Enquadramento da Imagem"
+            aspectRatio="16 / 9"
+            saveLabel="Aplicar"
+            onClose={() => setPosDialogOpen(false)}
+            onSave={(position) => {
+              setData(p => ({ ...p, imageUrl: withImagePos(p.imageUrl, position) }));
+              setPosDialogOpen(false);
+              setMsg({ type: 'success', text: 'Enquadramento aplicado — clique em "Guardar" para publicar.' });
+            }}
+          />
+
           <SharedFilePicker
             open={imageLibraryOpen}
             onClose={() => setImageLibraryOpen(false)}
             onSelect={(f) => {
               setData((p) => ({ ...p, imageUrl: f.url }));
               setMsg({ type: 'success', text: 'Imagem seleccionada da biblioteca.' });
+              setPosDialogOpen(true); // let the editor frame the image straight away
             }}
             title="Biblioteca de imagens (Notícias)"
+            defaultTab={1}
+          />
+
+          <SharedFilePicker
+            open={fileLibraryOpen}
+            onClose={() => setFileLibraryOpen(false)}
+            onSelect={(f) => {
+              setData((p) => ({ ...p, documentUrl: f.url }));
+              setMsg({ type: 'success', text: `Documento "${f.name}" anexado à notícia.` });
+            }}
+            title="Biblioteca de documentos (PDF)"
+            defaultTab={2}
           />
 
           <Divider sx={{ my: 2 }} />
@@ -493,17 +671,24 @@ function CommunicationCard({
 function NewCommunicationForm({
   onSubmit,
   onCancel,
+  categoryNames,
   defaultSections = 'HOME,COMUNICADOS',
 }: {
   onSubmit: (c: Communication) => Promise<void>;
   onCancel: () => void;
+  categoryNames: string[];
   defaultSections?: string;
 }) {
-  const [data, setData] = useState<Communication>(emptyCommunication(defaultSections));
+  const [data, setData] = useState<Communication>(() => {
+    const empty = emptyCommunication(defaultSections);
+    return categoryNames.includes(empty.category) ? empty : { ...empty, category: categoryNames[0] ?? '' };
+  });
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState('');
   const [uploadingCover, setUploadingCover] = useState(false);
   const [imageLibraryOpen, setImageLibraryOpen] = useState(false);
+  const [fileLibraryOpen, setFileLibraryOpen] = useState(false);
+  const [posDialogOpen, setPosDialogOpen] = useState(false);
   const coverInputRef = useRef<HTMLInputElement>(null);
 
   const handleCoverUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -522,6 +707,7 @@ function NewCommunicationForm({
       if (!response.ok) throw new Error();
       const payload = await response.json() as { url?: string };
       setData((p) => ({ ...p, imageUrl: payload.url || p.imageUrl }));
+      setPosDialogOpen(true); // let the editor frame the image straight away
     } catch {
       setErr('Erro ao carregar imagem para a biblioteca.');
     } finally {
@@ -531,13 +717,20 @@ function NewCommunicationForm({
   };
 
   const handleSubmit = async () => {
-    if (!data.title.trim()) { setErr('O título é obrigatório.'); return; }
+    if (!stripHtml(data.title).trim()) { setErr('O título é obrigatório.'); return; }
+    if (data.title.length > 500) {
+      setErr(`O título excede o limite de 500 caracteres (tem ${data.title.length}). Remova a formatação colada ou encurte o texto.`);
+      return;
+    }
+    // Without a slug the article URL falls back to the numeric id
+    const payload = data.slugId.trim() ? data : { ...data, slugId: slugifyTitle(data.title) };
     try {
       setSaving(true);
       setErr('');
-      await onSubmit(data);
-    } catch {
-      setErr('Erro ao criar comunicação. Tente novamente.');
+      await onSubmit(payload);
+    } catch (e: any) {
+      // Show the underlying cause so the problem is diagnosable
+      setErr(`Erro ao criar comunicação: ${e?.message || 'falha de rede'}`);
     } finally {
       setSaving(false);
     }
@@ -547,13 +740,13 @@ function NewCommunicationForm({
     <Paper sx={{ p: 3, mb: 3, borderRadius: 4, border: '2px dashed #164993', bgcolor: '#f9fbff' }}>
       <Typography variant="subtitle2" sx={{ fontWeight: 800, color: '#164993', mb: 2 }}>Nova Comunicação</Typography>
       <Stack spacing={2}>
-        <TextField label="Título *" value={data.title} onChange={e => setData(p => ({ ...p, title: e.target.value }))} fullWidth size="small" autoFocus />
+        <InlineRichText label="Título *" value={data.title} onChange={html => setData(p => ({ ...p, title: html }))} placeholder="Título da notícia..." />
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
           <TextField select label="Tipo" value={data.communicationType} onChange={e => setData(p => ({ ...p, communicationType: e.target.value }))} size="small" sx={{ minWidth: 150 }} SelectProps={{ native: true }}>
             {COMM_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
           </TextField>
           <TextField select label="Categoria" value={data.category} onChange={e => setData(p => ({ ...p, category: e.target.value }))} size="small" sx={{ minWidth: 150 }} SelectProps={{ native: true }}>
-            {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+            {categoryOptions(categoryNames, data.category).map(c => <option key={c} value={c}>{c}</option>)}
           </TextField>
           <TextField
             label="Data de Publicação"
@@ -567,6 +760,22 @@ function NewCommunicationForm({
           <TextField label="Autor" value={data.author} onChange={e => setData(p => ({ ...p, author: e.target.value }))} size="small" sx={{ flex: 1 }} />
         </Stack>
         <TextField label="Resumo" value={data.summary} onChange={e => setData(p => ({ ...p, summary: e.target.value }))} fullWidth multiline minRows={2} size="small" placeholder="Breve resumo visível na listagem..." />
+
+        {/* Conteúdo — o corpo da notícia, editável já na criação */}
+        <Box>
+          <Typography variant="caption" sx={{ fontWeight: 700, color: '#64748b', display: 'block', mb: 1 }}>
+            CONTEÚDO
+          </Typography>
+          <RichTextEditor
+            value={data.contentHtml}
+            onChange={html => setData(p => ({ ...p, contentHtml: html }))}
+            minHeight={200}
+          />
+          <Typography variant="caption" sx={{ color: '#94a3b8', display: 'block', mt: 0.5 }}>
+            Corpo da notícia. Use a barra de ferramentas para negrito, itálico, listas e títulos.
+          </Typography>
+        </Box>
+
         <TextField
           label="URL da Imagem"
           value={data.imageUrl}
@@ -583,29 +792,73 @@ function NewCommunicationForm({
             onClick={() => setImageLibraryOpen(true)}
             sx={{ borderRadius: 2, textTransform: 'none', fontSize: 12 }}
           >
-            Escolher da Biblioteca
+            Escolher Imagem
+          </Button>
+          <Button
+            size="small"
+            variant="outlined"
+            startIcon={<FileText size={14} />}
+            onClick={() => setFileLibraryOpen(true)}
+            sx={{ borderRadius: 2, textTransform: 'none', fontSize: 12 }}
+          >
+            Anexar Documento (PDF)
           </Button>
         </Stack>
+        <TextField
+          label="URL do Documento (PDF)"
+          value={data.documentUrl}
+          onChange={e => setData(p => ({ ...p, documentUrl: e.target.value }))}
+          fullWidth
+          size="small"
+          placeholder="/uploads/shared-files/..."
+          helperText={data.documentUrl ? 'Será apresentado dentro da notícia no site.' : ''}
+        />
         {data.imageUrl && (
-          <Box
-            component="img"
-            src={data.imageUrl}
-            sx={{
-              height: 96,
-              maxWidth: 180,
-              objectFit: 'cover',
-              borderRadius: 2,
-              border: '1px solid #e2e8f0',
-              bgcolor: '#f8fafc',
-            }}
-          />
+          <Stack direction="row" spacing={2} alignItems="flex-start">
+            <Box
+              component="img"
+              src={imageSrcOf(data.imageUrl)}
+              sx={{
+                height: 96,
+                maxWidth: 180,
+                width: 180,
+                objectFit: 'cover',
+                objectPosition: imagePosOf(data.imageUrl),
+                borderRadius: 2,
+                border: '1px solid #e2e8f0',
+                bgcolor: '#f8fafc',
+              }}
+            />
+            <Button
+              size="small"
+              variant="outlined"
+              startIcon={<Move size={14} />}
+              onClick={() => setPosDialogOpen(true)}
+              sx={{ borderRadius: 2, textTransform: 'none', fontSize: 12, whiteSpace: 'nowrap' }}
+            >
+              Ajustar Enquadramento
+            </Button>
+          </Stack>
         )}
+        <ImagePositionDialog
+          open={posDialogOpen}
+          src={imageSrcOf(data.imageUrl) || null}
+          initialPosition={imagePosOf(data.imageUrl)}
+          title="Ajustar Enquadramento da Imagem"
+          aspectRatio="16 / 9"
+          saveLabel="Aplicar"
+          onClose={() => setPosDialogOpen(false)}
+          onSave={(position) => {
+            setData(p => ({ ...p, imageUrl: withImagePos(p.imageUrl, position) }));
+            setPosDialogOpen(false);
+          }}
+        />
         <Box sx={{ p: 2, bgcolor: '#f8fafc', borderRadius: 2, border: '1px solid #e2e8f0' }}>
           <SectionCheckboxes value={data.displaySections} onChange={v => setData(p => ({ ...p, displaySections: v }))} />
         </Box>
         {err && <Alert severity="error" sx={{ borderRadius: 2 }}>{err}</Alert>}
         <Stack direction="row" spacing={1}>
-          <Button variant="contained" onClick={handleSubmit} disabled={saving || !data.title.trim()} startIcon={saving ? <CircularProgress size={14} /> : <Check size={14} />} sx={{ borderRadius: 2, textTransform: 'none', fontWeight: 700 }}>
+          <Button variant="contained" onClick={handleSubmit} disabled={saving || !stripHtml(data.title).trim()} startIcon={saving ? <CircularProgress size={14} /> : <Check size={14} />} sx={{ borderRadius: 2, textTransform: 'none', fontWeight: 700 }}>
             Criar Comunicação
           </Button>
           <Button onClick={onCancel} startIcon={<X size={14} />} sx={{ borderRadius: 2, textTransform: 'none' }}>Cancelar</Button>
@@ -615,10 +868,171 @@ function NewCommunicationForm({
       <SharedFilePicker
         open={imageLibraryOpen}
         onClose={() => setImageLibraryOpen(false)}
-        onSelect={(f) => setData((p) => ({ ...p, imageUrl: f.url }))}
+        onSelect={(f) => {
+          setData((p) => ({ ...p, imageUrl: f.url }));
+          setPosDialogOpen(true); // let the editor frame the image straight away
+        }}
         title="Biblioteca de imagens (Notícias)"
       />
     </Paper>
+  );
+}
+
+// ---- Categories manager dialog ----
+function CategoriesDialog({
+  open,
+  categories,
+  onClose,
+  onSaved,
+}: {
+  open: boolean;
+  categories: CommCategory[];
+  onClose: () => void;
+  onSaved: (saved: CommCategory[]) => void;
+}) {
+  const [draft, setDraft] = useState<CommCategory[]>(categories);
+  const [newName, setNewName] = useState('');
+  const [usage, setUsage] = useState<Record<string, number> | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [err, setErr] = useState('');
+
+  useEffect(() => {
+    if (!open) return;
+    setDraft(categories);
+    setNewName('');
+    setErr('');
+    setUsage(null);
+    // Count items per category across every section, so a category in use is never removed
+    fetch(`${API_BASE}/communications`)
+      .then(r => { if (!r.ok) throw new Error(); return r.json(); })
+      .then((list: Communication[]) => {
+        const counts: Record<string, number> = {};
+        (Array.isArray(list) ? list : []).forEach(c => { if (c.category) counts[c.category] = (counts[c.category] ?? 0) + 1; });
+        setUsage(counts);
+      })
+      .catch(() => setErr('Não foi possível contar as comunicações por categoria — a remoção fica bloqueada.'));
+  }, [open, categories]);
+
+  // Counts belong to the saved name; a renamed category keeps its items
+  const usageOf = (c: CommCategory) => usage?.[categories.find(o => o.id === c.id)?.name ?? c.name] ?? 0;
+
+  const update = (id: string, patch: Partial<CommCategory>) =>
+    setDraft(p => p.map(c => (c.id === id ? { ...c, ...patch } : c)));
+  const setFeatured = (id: string) => setDraft(p => p.map(c => ({ ...c, featured: c.id === id })));
+  const move = (idx: number, dir: -1 | 1) => setDraft(p => {
+    const next = [...p];
+    const j = idx + dir;
+    if (j < 0 || j >= next.length) return p;
+    [next[idx], next[j]] = [next[j], next[idx]];
+    return next;
+  });
+  const add = () => {
+    const name = newName.trim();
+    if (!name) return;
+    if (draft.some(c => c.name.trim().toLowerCase() === name.toLowerCase())) { setErr(`A categoria "${name}" já existe.`); return; }
+    setDraft(p => [...p, { id: `${slugifyTitle(name) || 'categoria'}-${Date.now().toString(36)}`, name, featured: false }]);
+    setNewName('');
+    setErr('');
+  };
+
+  const handleSave = async () => {
+    const names = draft.map(c => c.name.trim());
+    if (names.some(n => !n)) { setErr('Todas as categorias precisam de um nome.'); return; }
+    const dup = names.find((n, i) => names.findIndex(m => m.toLowerCase() === n.toLowerCase()) !== i);
+    if (dup) { setErr(`A categoria "${dup}" está repetida.`); return; }
+    if (!draft.some(c => c.featured)) { setErr('Escolha a categoria principal (★).'); return; }
+    try {
+      setSaving(true);
+      setErr('');
+      const res = await fetch(`${API_BASE}/communication-categories`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json; charset=utf-8' },
+        body: JSON.stringify({ categories: draft.map(c => ({ ...c, name: c.name.trim() })) }),
+      });
+      if (!res.ok) {
+        let detail = '';
+        try { const j = await res.json(); detail = j.message || ''; } catch { /* ignore */ }
+        throw new Error(detail || `HTTP ${res.status}`);
+      }
+      const saved = await res.json();
+      onSaved(Array.isArray(saved?.categories) ? saved.categories : draft);
+    } catch (e: any) {
+      setErr(`Erro ao guardar categorias: ${e?.message || 'falha de rede'}`);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onClose={saving ? undefined : onClose} fullWidth maxWidth="sm">
+      <DialogTitle sx={{ fontWeight: 800 }}>Categorias das Comunicações</DialogTitle>
+      <DialogContent dividers>
+        <Alert severity="info" sx={{ mb: 2, borderRadius: 2 }}>
+          A categoria principal (<Star size={12} fill="#f59e0b" color="#f59e0b" style={{ verticalAlign: -1 }} />) aparece
+          com uma cor própria na página <strong>/comunicados</strong>. Todas aparecem como filtros, por esta ordem.
+          Mudar o nome actualiza também as comunicações que já usam a categoria.
+        </Alert>
+        <Stack spacing={1}>
+          {draft.map((c, idx) => {
+            const count = usageOf(c);
+            const lockReason = c.featured
+              ? 'A categoria principal não pode ser removida — escolha outra principal primeiro.'
+              : usage === null ? 'A contar comunicações...'
+              : count > 0 ? `Usada por ${count} comunicação(ões) — altere-as primeiro.` : '';
+            return (
+              <Stack key={c.id} direction="row" spacing={1} alignItems="center"
+                sx={{ p: 1, borderRadius: 2, border: '1px solid', borderColor: c.featured ? '#fcd34d' : '#e2e8f0', bgcolor: c.featured ? '#fffbeb' : 'white' }}>
+                <Tooltip title={c.featured ? 'Categoria principal' : 'Tornar categoria principal'}>
+                  <IconButton size="small" onClick={() => setFeatured(c.id)}>
+                    <Star size={16} color="#f59e0b" fill={c.featured ? '#f59e0b' : 'none'} />
+                  </IconButton>
+                </Tooltip>
+                <TextField
+                  value={c.name}
+                  onChange={e => update(c.id, { name: e.target.value })}
+                  size="small"
+                  fullWidth
+                  inputProps={{ maxLength: 100 }}
+                />
+                <Tooltip title="Comunicações com esta categoria">
+                  <Chip label={usage === null ? '…' : count} size="small" sx={{ height: 20, fontSize: '0.65rem', fontWeight: 700, bgcolor: '#f1f5f9', color: '#64748b' }} />
+                </Tooltip>
+                <IconButton size="small" onClick={() => move(idx, -1)} disabled={idx === 0}><ArrowUp size={15} /></IconButton>
+                <IconButton size="small" onClick={() => move(idx, 1)} disabled={idx === draft.length - 1}><ArrowDown size={15} /></IconButton>
+                <Tooltip title={lockReason || 'Remover'}>
+                  <span>
+                    <IconButton size="small" color="error" disabled={!!lockReason} onClick={() => setDraft(p => p.filter(x => x.id !== c.id))}>
+                      <Trash2 size={15} />
+                    </IconButton>
+                  </span>
+                </Tooltip>
+              </Stack>
+            );
+          })}
+        </Stack>
+        <Stack direction="row" spacing={1} sx={{ mt: 2 }}>
+          <TextField
+            value={newName}
+            onChange={e => setNewName(e.target.value)}
+            onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); add(); } }}
+            size="small"
+            fullWidth
+            placeholder="Nova categoria..."
+            inputProps={{ maxLength: 100 }}
+          />
+          <Button variant="outlined" startIcon={<Plus size={14} />} onClick={add} disabled={!newName.trim()} sx={{ borderRadius: 2, textTransform: 'none', whiteSpace: 'nowrap' }}>
+            Adicionar
+          </Button>
+        </Stack>
+        {err && <Alert severity="error" sx={{ mt: 2, borderRadius: 2 }}>{err}</Alert>}
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose} disabled={saving} sx={{ textTransform: 'none' }}>Cancelar</Button>
+        <Button variant="contained" onClick={handleSave} disabled={saving} startIcon={saving ? <CircularProgress size={14} /> : <Check size={14} />} sx={{ borderRadius: 2, textTransform: 'none', fontWeight: 700 }}>
+          Guardar Categorias
+        </Button>
+      </DialogActions>
+    </Dialog>
   );
 }
 
@@ -646,6 +1060,16 @@ export default function ComunicadosEditor({
   const [selectMode, setSelectMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [bulkDeleting, setBulkDeleting] = useState(false);
+  const [categories, setCategories] = useState<CommCategory[]>(DEFAULT_CATEGORIES);
+  const [categoriesOpen, setCategoriesOpen] = useState(false);
+  const categoryNames = categories.map(c => c.name);
+
+  useEffect(() => {
+    fetch(`${API_BASE}/communication-categories`)
+      .then(r => { if (!r.ok) throw new Error(); return r.json(); })
+      .then(d => { if (Array.isArray(d?.categories) && d.categories.length) setCategories(d.categories); })
+      .catch(() => { /* keep DEFAULT_CATEGORIES */ });
+  }, []);
 
   const load = async () => {
     try {
@@ -673,10 +1097,24 @@ export default function ComunicadosEditor({
   const handleCreate = async (newComm: Communication) => {
     const res = await fetch(`${API_BASE}/communications`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      // charset matters: titles/summaries carry accented Portuguese characters
+      headers: { 'Content-Type': 'application/json; charset=utf-8' },
       body: JSON.stringify(newComm),
     });
-    if (!res.ok) throw new Error();
+    if (!res.ok) {
+      // Surface the real reason instead of a generic "tente novamente"
+      let detail = '';
+      try {
+        const body = await res.text();
+        try {
+          const j = JSON.parse(body);
+          detail = j.message || j.error || body;
+        } catch {
+          detail = body;
+        }
+      } catch { /* ignore */ }
+      throw new Error(`HTTP ${res.status}${detail ? ` — ${String(detail).slice(0, 300)}` : ''}`);
+    }
     const saved = await res.json();
     setCommunications(prev => [saved, ...prev]);
     setShowNewForm(false);
@@ -740,6 +1178,15 @@ export default function ComunicadosEditor({
         </Box>
         <Stack direction="row" spacing={1}>
           <Button
+            variant="outlined"
+            color="inherit"
+            startIcon={<Tags size={16} />}
+            onClick={() => setCategoriesOpen(true)}
+            sx={{ borderRadius: 3, fontWeight: 700, textTransform: 'none' }}
+          >
+            Categorias
+          </Button>
+          <Button
             variant={selectMode ? 'contained' : 'outlined'}
             color={selectMode ? 'warning' : 'inherit'}
             startIcon={selectMode ? <X size={16} /> : <ListChecks size={16} />}
@@ -765,8 +1212,20 @@ export default function ComunicadosEditor({
       {msg && <Alert severity={msg.type} onClose={() => setMsg(null)} sx={{ mb: 2, borderRadius: 2 }}>{msg.text}</Alert>}
 
       {showNewForm && (
-        <NewCommunicationForm defaultSections={defaultSections} onSubmit={handleCreate} onCancel={() => setShowNewForm(false)} />
+        <NewCommunicationForm defaultSections={defaultSections} categoryNames={categoryNames} onSubmit={handleCreate} onCancel={() => setShowNewForm(false)} />
       )}
+
+      <CategoriesDialog
+        open={categoriesOpen}
+        categories={categories}
+        onClose={() => setCategoriesOpen(false)}
+        onSaved={(saved) => {
+          setCategories(saved);
+          setCategoriesOpen(false);
+          setMsg({ type: 'success', text: 'Categorias guardadas — já visíveis no site.' });
+          load(); // renamed categories change the items' category too
+        }}
+      />
 
       {/* Type filter tabs */}
       <Tabs
@@ -812,6 +1271,7 @@ export default function ComunicadosEditor({
             comm={comm}
             onSave={handleSave}
             onDelete={handleDelete}
+            categoryNames={categoryNames}
             selectMode={selectMode}
             selected={selectedIds.has(comm.id!)}
             onToggleSelect={toggleSelect}

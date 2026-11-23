@@ -581,13 +581,16 @@ export default function VisualIndicatorsEditor() {
 
   const putCards = async (newCards: CardVisualDTO[], visible = minhaCarteiraVisible) => {
     const token = localStorage.getItem('ct_token') || sessionStorage.getItem('ct_token') || '';
+    // Merge onto the saved settings so fields edited elsewhere (e.g. the market
+    // ticker switch in the Mercado editor) are kept instead of reset to false
+    const latest = await fetch(`${API_BASE}/card-visuals`).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
     const res = await fetch(`${API_BASE}/card-visuals`, {
       method: 'PUT',
       headers: {
         'Content-Type': 'application/json',
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
-      body: JSON.stringify(putPayload(newCards, visible)),
+      body: JSON.stringify({ ...latest, ...putPayload(newCards, visible) }),
     });
     if (!res.ok) throw new Error(`Erro ${res.status}`);
   };

@@ -29,10 +29,13 @@ import {
   X,
   Briefcase,
   Upload,
-  Download
+  Download,
+  Crop
 } from 'lucide-react';
 import PageUrlBanner from './PageUrlBanner';
 import SharedFilePicker from './SharedFilePicker';
+import ImagePositionDialog from './ImagePositionDialog';
+import RichTextEditor from './RichTextEditor';
 
 const API_BASE = `${import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api/v1'}/investor-content`;
 
@@ -58,6 +61,8 @@ type Organ = {
   card1Text?: string;
   card2Title?: string;
   card2Text?: string;
+  teamPhotoUrl?: string;
+  teamPhotoPosition?: string;
   members: OrganMember[];
 };
 
@@ -187,16 +192,20 @@ function MemberEditDialog({
             InputProps={{ sx: { borderRadius: 2 } }}
           />
 
-          <TextField
-            fullWidth
-            label="Biografia Executiva"
-            value={localMember.bio || ''}
-            onChange={e => setLocalMember(prev => ({ ...prev, bio: e.target.value }))}
-            placeholder="Escreva a biografia proeminente deste membro da Comissão Executiva..."
-            multiline
-            minRows={4}
-            InputProps={{ sx: { borderRadius: 2 } }}
-          />
+          <Box>
+            <Typography variant="caption" sx={{ fontWeight: 700, color: '#64748b', display: 'block', mb: 1 }}>
+              BIOGRAFIA EXECUTIVA
+            </Typography>
+            <RichTextEditor
+              value={localMember.bio || ''}
+              onChange={html => setLocalMember(prev => ({ ...prev, bio: html }))}
+              minHeight={200}
+            />
+            <Typography variant="caption" sx={{ color: '#94a3b8', display: 'block', mt: 0.5 }}>
+              Use a barra de ferramentas para negrito, itálico, listas e títulos — a formatação é
+              apresentada tal e qual no site.
+            </Typography>
+          </Box>
         </Stack>
       </DialogContent>
 
@@ -293,10 +302,14 @@ export default function CorpoDiretivoEditor() {
   const [data, setData] = useState<OrganMembersData>(DEFAULTS);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [savingPhoto, setSavingPhoto] = useState(false);
   const [msg, setMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   
   const [editingMemberIdx, setEditingMemberIdx] = useState<number | null | 'NEW'>(null);
   const [imageLibraryTarget, setImageLibraryTarget] = useState(false);
+  const [teamPickerOpen, setTeamPickerOpen] = useState(false);
+  const [posDialogOpen, setPosDialogOpen] = useState(false);
+  const [pendingUrl, setPendingUrl] = useState('');
 
   const handleExport = () => {
     const json = JSON.stringify(data, null, 2);
@@ -357,6 +370,39 @@ export default function CorpoDiretivoEditor() {
       showMsg('error', 'Erro ao guardar os dados do Corpo Directivo.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  // Saves the whole document but is triggered from the team-photo section and
+  // verifies the server echoed the photo back (surfaces an out-of-date backend).
+  const handleSavePhoto = async (url: string, position: string) => {
+    try {
+      setSavingPhoto(true);
+      const newData: OrganMembersData = {
+        ...data,
+        organs: data.organs.map(o =>
+          o.id === EXECUTIVE_ORGAN_ID ? { ...o, teamPhotoUrl: url, teamPhotoPosition: position } : o
+        ),
+      };
+      setData(newData);
+      const res = await fetch(`${API_BASE}/organ-members`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(newData),
+      });
+      if (!res.ok) throw new Error();
+      const updated: OrganMembersData = await res.json();
+      setData(updated);
+      const savedUrl = (updated.organs?.find(o => o.id === EXECUTIVE_ORGAN_ID)?.teamPhotoUrl || '').trim();
+      if (url && savedUrl !== url.trim()) {
+        showMsg('error', 'Guardado, mas o servidor não devolveu a foto. O backend (API) precisa de ser actualizado/redeployado com o campo "teamPhotoUrl".');
+      } else {
+        showMsg('success', url ? 'Foto de equipa guardada com sucesso.' : 'Foto removida com sucesso.');
+      }
+    } catch {
+      showMsg('error', 'Erro ao guardar a foto.');
+    } finally {
+      setSavingPhoto(false);
     }
   };
 
@@ -585,6 +631,82 @@ export default function CorpoDiretivoEditor() {
             </Grid>
 
             <Grid size={{ xs: 12 }}>
+              <Box
+                sx={{
+                  display: 'flex',
+                  gap: 2.5,
+                  alignItems: 'center',
+                  p: 2,
+                  borderRadius: 2,
+                  border: '1px dashed #cbd5e1',
+                  bgcolor: '#f8fafc',
+                }}
+              >
+                <Box
+                  sx={{
+                    width: 140,
+                    height: 84,
+                    borderRadius: 2,
+                    overflow: 'hidden',
+                    flexShrink: 0,
+                    bgcolor: alpha(executive.color, 0.06),
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    border: '1px solid rgba(0,0,0,0.05)',
+                  }}
+                >
+                  {executive.teamPhotoUrl ? (
+                    <Box component="img" src={executive.teamPhotoUrl} sx={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: executive.teamPhotoPosition || 'center' }} />
+                  ) : (
+                    <Typography variant="caption" sx={{ color: '#94a3b8', fontWeight: 700 }}>Sem foto</Typography>
+                  )}
+                </Box>
+                <Stack spacing={1} sx={{ flex: 1 }}>
+                  <Typography variant="caption" sx={{ fontWeight: 800, color: '#64748b', letterSpacing: 0.5 }}>
+                    FOTO DE EQUIPA (CARD DESTACADO)
+                  </Typography>
+                  <Typography variant="caption" sx={{ color: '#94a3b8' }}>
+                    Opcional. Aparece como um card em destaque acima da grelha de membros. Sem foto, o card não é mostrado.
+                  </Typography>
+                  <Stack direction="row" spacing={1} sx={{ pt: 0.5 }} flexWrap="wrap" useFlexGap>
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      onClick={() => setTeamPickerOpen(true)}
+                      sx={{ borderRadius: 2, textTransform: 'none', fontWeight: 700 }}
+                    >
+                      Selecionar da Biblioteca
+                    </Button>
+                    {executive.teamPhotoUrl && (
+                      <Button
+                        size="small"
+                        variant="contained"
+                        disableElevation
+                        startIcon={<Crop size={14} />}
+                        onClick={() => { setPendingUrl(executive.teamPhotoUrl || ''); setPosDialogOpen(true); }}
+                        sx={{ borderRadius: 2, textTransform: 'none', fontWeight: 700 }}
+                      >
+                        Ajustar posição
+                      </Button>
+                    )}
+                    {executive.teamPhotoUrl && (
+                      <Button
+                        size="small"
+                        color="error"
+                        disabled={savingPhoto}
+                        onClick={() => handleSavePhoto('', '')}
+                        sx={{ borderRadius: 2, textTransform: 'none', fontWeight: 700 }}
+                      >
+                        Remover
+                      </Button>
+                    )}
+                  </Stack>
+                </Stack>
+              </Box>
+            </Grid>
+
+            <Grid size={{ xs: 12 }}>
               <Typography variant="subtitle2" sx={{ fontWeight: 800, mt: 2, mb: 1 }}>Secção Transparência e Ética</Typography>
             </Grid>
             
@@ -766,6 +888,29 @@ export default function CorpoDiretivoEditor() {
           setImageLibraryTarget(false);
         }}
         title="Biblioteca de Imagens"
+      />
+
+      <SharedFilePicker
+        open={teamPickerOpen}
+        onClose={() => setTeamPickerOpen(false)}
+        onSelect={(f) => {
+          setTeamPickerOpen(false);
+          setPendingUrl(f.url);
+          setPosDialogOpen(true);
+        }}
+        title="Biblioteca de Imagens"
+      />
+
+      <ImagePositionDialog
+        open={posDialogOpen}
+        src={pendingUrl}
+        initialPosition={pendingUrl === executive.teamPhotoUrl ? executive.teamPhotoPosition : '50% 50%'}
+        saving={savingPhoto}
+        onClose={() => setPosDialogOpen(false)}
+        onSave={async position => {
+          await handleSavePhoto(pendingUrl, position);
+          setPosDialogOpen(false);
+        }}
       />
     </Box>
   );

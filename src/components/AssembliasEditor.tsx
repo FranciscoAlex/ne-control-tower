@@ -13,6 +13,7 @@ import {
   IconButton,
   Paper,
   Stack,
+  Switch,
   Tab,
   Tabs,
   TextField,
@@ -29,6 +30,7 @@ import {
   Upload,
   X,
   Check,
+  ExternalLink,
 } from 'lucide-react';
 import PageUrlBanner from './PageUrlBanner';
 import SharedFilePicker from './SharedFilePicker';
@@ -399,6 +401,130 @@ function AssemblyCard({
   );
 }
 
+// ---- Plataforma de Gestão da AG (submenu config) ----
+type AgPlatform = {
+  label?: string;
+  url?: string;
+  visible?: boolean;
+  updatedAt?: string;
+};
+
+const DEFAULT_AG_LABEL = 'Plataforma de Gestão da AG';
+
+function AgPlatformPanel() {
+  const [config, setConfig] = useState<AgPlatform>({ label: DEFAULT_AG_LABEL, url: '', visible: true });
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [msg, setMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  useEffect(() => {
+    fetch(`${API_BASE}/ag-platform`)
+      .then(r => (r.ok ? r.json() : null))
+      .then(data => { if (data) setConfig({ label: data.label || DEFAULT_AG_LABEL, url: data.url || '', visible: data.visible !== false }); })
+      .catch(() => { /* keep defaults */ })
+      .finally(() => setLoading(false));
+  }, []);
+
+  const persist = async (next: AgPlatform) => {
+    const token = localStorage.getItem('ct_token') || sessionStorage.getItem('ct_token') || '';
+    const res = await fetch(`${API_BASE}/ag-platform`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify(next),
+    });
+    if (!res.ok) throw new Error(`Erro ${res.status}`);
+  };
+
+  const handleSave = async () => {
+    const url = (config.url || '').trim();
+    if (url && !/^https?:\/\//i.test(url)) {
+      setMsg({ type: 'error', text: 'O endereço deve começar por http:// ou https://' });
+      return;
+    }
+    try {
+      setSaving(true);
+      const next = { ...config, url, label: (config.label || '').trim() || DEFAULT_AG_LABEL };
+      await persist(next);
+      setConfig(next);
+      setMsg({ type: 'success', text: 'Configuração guardada.' });
+    } catch {
+      setMsg({ type: 'error', text: 'Erro ao guardar a configuração.' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleToggleVisible = async (visible: boolean) => {
+    const previous = config.visible !== false;
+    setConfig(p => ({ ...p, visible }));
+    try { await persist({ ...config, visible }); }
+    catch {
+      setConfig(p => ({ ...p, visible: previous }));
+      setMsg({ type: 'error', text: 'Erro ao alterar a visibilidade.' });
+    }
+  };
+
+  return (
+    <Paper sx={{ p: 3, borderRadius: 4, border: '1px solid #e2e8f0', mb: 3 }}>
+      <Stack direction="row" justifyContent="space-between" alignItems="flex-start" spacing={2} sx={{ mb: 2 }}>
+        <Box>
+          <Stack direction="row" alignItems="center" spacing={1}>
+            <ExternalLink size={16} color="#164993" />
+            <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>Plataforma de Gestão da AG</Typography>
+          </Stack>
+          <Typography variant="caption" sx={{ color: '#64748b' }}>
+            Submenu do menu “Assembleia Geral”. Sem endereço configurado, o clique mostra a página “não encontrada”.
+          </Typography>
+        </Box>
+        <Stack direction="row" alignItems="center" spacing={1}>
+          <Typography variant="caption" fontWeight={700} color={config.visible !== false ? 'text.secondary' : 'error.main'}>
+            {config.visible !== false ? 'Visível' : 'Oculto'}
+          </Typography>
+          <Switch checked={config.visible !== false} onChange={e => handleToggleVisible(e.target.checked)} disabled={loading} />
+        </Stack>
+      </Stack>
+
+      {msg && <Alert severity={msg.type} onClose={() => setMsg(null)} sx={{ mb: 2, borderRadius: 2 }}>{msg.text}</Alert>}
+
+      {loading ? (
+        <Box sx={{ textAlign: 'center', py: 3 }}><CircularProgress size={22} /></Box>
+      ) : (
+        <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} alignItems={{ md: 'center' }}>
+          <TextField
+            label="Rótulo do submenu"
+            value={config.label ?? ''}
+            onChange={e => setConfig(p => ({ ...p, label: e.target.value }))}
+            size="small"
+            sx={{ minWidth: 260 }}
+            placeholder={DEFAULT_AG_LABEL}
+          />
+          <TextField
+            label="URL de destino"
+            value={config.url ?? ''}
+            onChange={e => setConfig(p => ({ ...p, url: e.target.value }))}
+            size="small"
+            fullWidth
+            placeholder="https://plataforma.exemplo.ao"
+            helperText="Deixe vazio para mostrar a página “não encontrada”."
+          />
+          <Button
+            variant="contained"
+            onClick={handleSave}
+            disabled={saving}
+            startIcon={saving ? <CircularProgress size={14} /> : <Save size={14} />}
+            sx={{ borderRadius: 3, fontWeight: 700, textTransform: 'none', whiteSpace: 'nowrap' }}
+          >
+            Guardar
+          </Button>
+        </Stack>
+      )}
+    </Paper>
+  );
+}
+
 // ---- Main Editor ----
 export default function AssembliasEditor() {
   const [tab, setTab] = useState(0);
@@ -502,6 +628,8 @@ export default function AssembliasEditor() {
       ]} />
 
       {msg && <Alert severity={msg.type} onClose={() => setMsg(null)} sx={{ mb: 2, borderRadius: 2 }}>{msg.text}</Alert>}
+
+      <AgPlatformPanel />
 
       <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ mb: 3, '& .MuiTab-root': { fontWeight: 700, textTransform: 'none' } }}>
         {ASSEMBLY_TYPES.map(t => <Tab key={t} label={t} />)}

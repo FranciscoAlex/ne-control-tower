@@ -31,10 +31,13 @@ import {
   MoreVertical,
   X,
   Upload,
-  Download
+  Download,
+  Crop
 } from 'lucide-react';
 import PageUrlBanner from './PageUrlBanner';
 import SharedFilePicker from './SharedFilePicker';
+import ImagePositionDialog from './ImagePositionDialog';
+import RichTextEditor from './RichTextEditor';
 import { Switch, FormControlLabel } from '@mui/material';
 
 const API_BASE = `${import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api/v1'}/investor-content`;
@@ -44,6 +47,7 @@ type OrganMember = {
   role: string;
   photoUrl: string;
   bio?: string;
+  showBio?: boolean;
   otherTitles?: string[];
   hyperlink?: string;
   active?: boolean;
@@ -57,6 +61,8 @@ type Organ = {
   competenciasVisible?: boolean;
   competenciasTitle?: string;
   competenciasText?: string;
+  teamPhotoUrl?: string;
+  teamPhotoPosition?: string;
   members: OrganMember[];
 };
 
@@ -129,15 +135,15 @@ function MemberEditDialog({
   color: string;
   onSave: (updated: OrganMember) => void;
 }) {
-  const [localMember, setLocalMember] = useState<OrganMember>({ name: '', role: '', photoUrl: '', bio: '', otherTitles: [], hyperlink: '', active: true });
+  const [localMember, setLocalMember] = useState<OrganMember>({ name: '', role: '', photoUrl: '', bio: '', showBio: true, otherTitles: [], hyperlink: '', active: true });
   const [pickerOpen, setPickerOpen] = useState(false);
   const [titleInput, setTitleInput] = useState('');
 
   useEffect(() => {
     if (member) {
-      setLocalMember({ active: true, otherTitles: [], ...member });
+      setLocalMember({ active: true, showBio: true, otherTitles: [], ...member });
     } else {
-      setLocalMember({ name: '', role: '', photoUrl: '', bio: '', otherTitles: [], hyperlink: '', active: true });
+      setLocalMember({ name: '', role: '', photoUrl: '', bio: '', showBio: true, otherTitles: [], hyperlink: '', active: true });
     }
     setTitleInput('');
   }, [member, open]);
@@ -246,15 +252,43 @@ function MemberEditDialog({
               InputProps={{ sx: { borderRadius: 2 } }}
             />
 
-            <TextField
-              fullWidth
-              label="Biografia"
-              value={localMember.bio || ''}
-              onChange={e => setLocalMember(prev => ({ ...prev, bio: e.target.value }))}
-              placeholder="Escreva uma breve biografia..."
-              multiline
-              minRows={4}
-              InputProps={{ sx: { borderRadius: 2 } }}
+            <Box>
+              <Typography variant="caption" sx={{ fontWeight: 700, color: '#64748b', display: 'block', mb: 1 }}>
+                BIOGRAFIA
+              </Typography>
+              <RichTextEditor
+                value={localMember.bio || ''}
+                onChange={html => setLocalMember(prev => ({ ...prev, bio: html }))}
+                minHeight={200}
+              />
+              <Typography variant="caption" sx={{ color: '#94a3b8', display: 'block', mt: 0.5 }}>
+                Use a barra de ferramentas para negrito, itálico, listas e títulos — a formatação é
+                apresentada tal e qual no site.
+              </Typography>
+            </Box>
+
+            <FormControlLabel
+              control={
+                <Switch
+                  checked={localMember.showBio !== false}
+                  onChange={e => setLocalMember(prev => ({ ...prev, showBio: e.target.checked }))}
+                  color="primary"
+                />
+              }
+              label={
+                <Box>
+                  <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                    {localMember.showBio !== false ? 'Cartão de biografia activo' : 'Cartão de biografia desactivado'}
+                  </Typography>
+                  <Typography variant="caption" sx={{ color: '#94a3b8' }}>
+                    {localMember.hyperlink?.trim()
+                      ? 'A hiperligação tem prioridade: o card abre o link em vez da biografia.'
+                      : localMember.showBio !== false
+                        ? 'Ao clicar no card, o site abre a biografia deste membro.'
+                        : 'O card deste membro não é clicável e não abre biografia.'}
+                  </Typography>
+                </Box>
+              }
             />
 
             {/* Other Titles */}
@@ -314,7 +348,7 @@ function MemberEditDialog({
         <DialogActions sx={{ p: 3, pt: 0 }}>
           <Button 
             variant="contained" 
-            onClick={() => onSave({ ...localMember, hyperlink: localMember.hyperlink?.trim() || undefined, otherTitles: (localMember.otherTitles || []).filter(t => t.trim()) })}
+            onClick={() => onSave({ ...localMember, showBio: localMember.showBio !== false, hyperlink: localMember.hyperlink?.trim() || undefined, otherTitles: (localMember.otherTitles || []).filter(t => t.trim()) })}
             disabled={!localMember.name}
             sx={{ borderRadius: 2, px: 4, fontWeight: 700 }}
           >
@@ -393,9 +427,14 @@ function MemberCard({
           <Typography variant="caption" noWrap sx={{ color: '#64748b', display: 'block', fontWeight: 500 }}>
             {member.role || '(sem cargo)'}
           </Typography>
-          {member.active === false && (
-            <Chip label="Oculto" size="small" sx={{ mt: 0.5, bgcolor: '#fef2f2', color: '#ef4444', fontWeight: 700, fontSize: 10, height: 18 }} />
-          )}
+          <Stack direction="row" spacing={0.5} sx={{ mt: 0.5 }}>
+            {member.active === false && (
+              <Chip label="Oculto" size="small" sx={{ bgcolor: '#fef2f2', color: '#ef4444', fontWeight: 700, fontSize: 10, height: 18 }} />
+            )}
+            {member.showBio === false && (
+              <Chip label="Sem biografia" size="small" sx={{ bgcolor: '#f8fafc', color: '#64748b', fontWeight: 700, fontSize: 10, height: 18 }} />
+            )}
+          </Stack>
         </Box>
         <Stack direction="row">
           <Tooltip title="Editar">
@@ -424,6 +463,8 @@ function OrganCard({
   onMemberAdd,
   onSave,
   saving,
+  onSavePhoto,
+  savingPhoto,
 }: {
   organ: Organ;
   organIndex: number;
@@ -434,8 +475,13 @@ function OrganCard({
   onMemberAdd: (organIdx: number) => void;
   onSave: () => void;
   saving: boolean;
+  onSavePhoto: (organIdx: number, url: string, position: string) => Promise<void> | void;
+  savingPhoto: boolean;
 }) {
   const [open, setOpen] = useState(organIndex === 0);
+  const [teamPickerOpen, setTeamPickerOpen] = useState(false);
+  const [posDialogOpen, setPosDialogOpen] = useState(false);
+  const [pendingUrl, setPendingUrl] = useState('');
 
   return (
     <Paper
@@ -541,8 +587,106 @@ function OrganCard({
                   InputProps={{ sx: { borderRadius: 2 } }}
                 />
               </Grid>
+              <Grid size={{ xs: 12 }}>
+                <Box
+                  sx={{
+                    display: 'flex',
+                    gap: 2.5,
+                    alignItems: 'center',
+                    p: 2,
+                    borderRadius: 2,
+                    border: '1px dashed #cbd5e1',
+                    bgcolor: '#f8fafc',
+                  }}
+                >
+                  <Box
+                    sx={{
+                      width: 140,
+                      height: 84,
+                      borderRadius: 2,
+                      overflow: 'hidden',
+                      flexShrink: 0,
+                      bgcolor: alpha(organ.color, 0.06),
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      border: '1px solid rgba(0,0,0,0.05)',
+                    }}
+                  >
+                    {organ.teamPhotoUrl ? (
+                      <Box component="img" src={organ.teamPhotoUrl} sx={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: organ.teamPhotoPosition || 'center' }} />
+                    ) : (
+                      <Typography variant="caption" sx={{ color: '#94a3b8', fontWeight: 700 }}>Sem foto</Typography>
+                    )}
+                  </Box>
+                  <Stack spacing={1} sx={{ flex: 1 }}>
+                    <Typography variant="caption" sx={{ fontWeight: 800, color: '#64748b', letterSpacing: 0.5 }}>
+                      FOTO DE EQUIPA (CARD DESTACADO)
+                    </Typography>
+                    <Typography variant="caption" sx={{ color: '#94a3b8' }}>
+                      Opcional. Aparece como um card em destaque acima da grelha de membros. Sem foto, o card não é mostrado.
+                    </Typography>
+                    <Stack direction="row" spacing={1} sx={{ pt: 0.5 }} flexWrap="wrap" useFlexGap>
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        onClick={() => setTeamPickerOpen(true)}
+                        sx={{ borderRadius: 2, textTransform: 'none', fontWeight: 700 }}
+                      >
+                        Selecionar da Biblioteca
+                      </Button>
+                      {organ.teamPhotoUrl && (
+                        <Button
+                          size="small"
+                          variant="contained"
+                          disableElevation
+                          startIcon={<Crop size={14} />}
+                          onClick={() => { setPendingUrl(organ.teamPhotoUrl || ''); setPosDialogOpen(true); }}
+                          sx={{ borderRadius: 2, textTransform: 'none', fontWeight: 700 }}
+                        >
+                          Ajustar posição
+                        </Button>
+                      )}
+                      {organ.teamPhotoUrl && (
+                        <Button
+                          size="small"
+                          color="error"
+                          disabled={savingPhoto}
+                          onClick={() => onSavePhoto(organIndex, '', '')}
+                          sx={{ borderRadius: 2, textTransform: 'none', fontWeight: 700 }}
+                        >
+                          Remover
+                        </Button>
+                      )}
+                    </Stack>
+                  </Stack>
+                </Box>
+              </Grid>
             </Grid>
           </Stack>
+
+          <SharedFilePicker
+            open={teamPickerOpen}
+            onClose={() => setTeamPickerOpen(false)}
+            onSelect={f => {
+              setTeamPickerOpen(false);
+              setPendingUrl(f.url);
+              setPosDialogOpen(true);
+            }}
+            title="Biblioteca de Imagens"
+          />
+
+          <ImagePositionDialog
+            open={posDialogOpen}
+            src={pendingUrl}
+            initialPosition={pendingUrl === organ.teamPhotoUrl ? organ.teamPhotoPosition : '50% 50%'}
+            saving={savingPhoto}
+            onClose={() => setPosDialogOpen(false)}
+            onSave={async position => {
+              await onSavePhoto(organIndex, pendingUrl, position);
+              setPosDialogOpen(false);
+            }}
+          />
 
           <Divider sx={{ mb: 3 }} />
 
@@ -573,16 +717,17 @@ function OrganCard({
                 />
               </Grid>
               <Grid size={{ xs: 12 }}>
-                <TextField
-                  label="Texto do Cartão"
+                <Typography variant="caption" sx={{ fontWeight: 700, color: '#64748b', display: 'block', mb: 1 }}>
+                  TEXTO DO CARTÃO
+                </Typography>
+                <RichTextEditor
                   value={organ.competenciasText || ''}
-                  onChange={e => onOrganChange(organIndex, { ...organ, competenciasText: e.target.value })}
-                  fullWidth
-                  multiline
-                  minRows={4}
-                  placeholder="Os membros deste órgão foram nomeados para o mandato 2024-2027..."
-                  InputProps={{ sx: { borderRadius: 2 } }}
+                  onChange={html => onOrganChange(organIndex, { ...organ, competenciasText: html })}
+                  minHeight={160}
                 />
+                <Typography variant="caption" sx={{ color: '#94a3b8', display: 'block', mt: 0.5 }}>
+                  Use a barra de ferramentas para negrito, itálico e listas — a formatação é apresentada tal e qual no site.
+                </Typography>
               </Grid>
               <Grid size={{ xs: 12 }}>
                 <Button
@@ -671,6 +816,7 @@ export default function OrgaosSociaisEditor() {
   };
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [savingPhotoIdx, setSavingPhotoIdx] = useState<number | null>(null);
   const [organsDirty, setOrgansDirty] = useState(false);
   const [msg, setMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   
@@ -712,6 +858,34 @@ export default function OrgaosSociaisEditor() {
       showMsg('error', 'Erro ao guardar os dados.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  // Persists the team photo (url + focal position) for one organ and verifies
+  // the server echoed it back (surfaces an out-of-date backend).
+  const handleSavePhoto = async (organIdx: number, url: string, position: string) => {
+    try {
+      setSavingPhotoIdx(organIdx);
+      const newData: OrganMembersData = {
+        ...data,
+        organs: data.organs.map((o, i) =>
+          i === organIdx ? { ...o, teamPhotoUrl: url, teamPhotoPosition: position } : o
+        ),
+      };
+      setData(newData);
+      const updated = await saveToApi(newData);
+      setData(ensureConselhoAdministracao(updated));
+      setOrgansDirty(false);
+      const savedUrl = (updated.organs?.[organIdx]?.teamPhotoUrl || '').trim();
+      if (url && savedUrl !== url.trim()) {
+        showMsg('error', 'Guardado, mas o servidor não devolveu a foto. O backend (API) precisa de ser actualizado/redeployado com o campo "teamPhotoUrl".');
+      } else {
+        showMsg('success', url ? 'Foto de equipa guardada com sucesso.' : 'Foto removida com sucesso.');
+      }
+    } catch {
+      showMsg('error', 'Erro ao guardar a foto.');
+    } finally {
+      setSavingPhotoIdx(null);
     }
   };
 
@@ -898,6 +1072,8 @@ export default function OrgaosSociaisEditor() {
             onMemberAdd={organIdx => handleOpenMemberEdit(organIdx, null)}
             onSave={handleSave}
             saving={saving}
+            onSavePhoto={handleSavePhoto}
+            savingPhoto={savingPhotoIdx === organIdx}
           />
         ))}
       </Stack>

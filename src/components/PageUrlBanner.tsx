@@ -1,7 +1,7 @@
 import { Box, Chip, Stack, Tooltip, Typography } from '@mui/material';
 import { ExternalLink, Eye } from 'lucide-react';
 
-const MAIN_ORIGIN = import.meta.env.VITE_MAIN_APP_URL || 'http://localhost:3000';
+const MAIN_ORIGIN = import.meta.env.VITE_MAIN_APP_URL || 'https://portaldoaccionista.ensa.co.ao';
 const BASE_PATH = '';
 
 interface UrlEntry {

@@ -1,13 +1,13 @@
 {
-  "generatedAt": "2026-05-20T12:53:54.815Z",
+  "generatedAt": "2026-10-29T14:21:02.821Z",
   "sourceRoot": "src",
-  "totalFiles": 66,
+  "totalFiles": 72,
   "sections": [
     {
       "id": "pages",
       "label": "Pages",
       "relativePath": "src/pages",
-      "totalFiles": 34,
+      "totalFiles": 35,
       "groups": [
         {
           "name": "Governance",
@@ -41,6 +41,13 @@
           "fileCount": 1,
           "sampleFiles": [
             "Assembleias/index.tsx"
+          ]
+        },
+        {
+          "name": "Common",
+          "fileCount": 1,
+          "sampleFiles": [
+            "Common/NotFound.tsx"
           ]
         },
         {
@@ -79,23 +86,23 @@
         "Auth/index.ts",
         "Auth/LoginPage.tsx",
         "Auth/RegisterPage.tsx",
+        "Common/NotFound.tsx",
         "Financas/index.tsx",
         "Governance/AnnualReports.tsx",
         "Governance/Biography.tsx",
         "Governance/CEOMessage.tsx",
-        "Governance/DisclosureCalendar.tsx",
-        "Governance/ExecutiveBody.tsx"
+        "Governance/DisclosureCalendar.tsx"
       ]
     },
     {
       "id": "components",
       "label": "Components",
       "relativePath": "src/components",
-      "totalFiles": 8,
+      "totalFiles": 10,
       "groups": [
         {
           "name": "Common",
-          "fileCount": 4,
+          "fileCount": 5,
           "sampleFiles": [
             "Common/DetailModal.tsx",
             "Common/FilePreviewDialog.tsx",
@@ -113,9 +120,10 @@
         },
         {
           "name": "root",
-          "fileCount": 1,
+          "fileCount": 2,
           "sampleFiles": [
-            "ExportPdfButton.tsx"
+            "ExportPdfButton.tsx",
+            "MacroIndicators.tsx"
           ]
         },
         {
@@ -133,7 +141,9 @@
         "Common/FilePreviewDialog.tsx",
         "Common/Footer/index.tsx",
         "Common/MarkdownRenderer.tsx",
+        "Common/SmartImage.tsx",
         "ExportPdfButton.tsx",
+        "MacroIndicators.tsx",
         "Market/MarketHistoryModal.tsx"
       ]
     },
@@ -257,20 +267,25 @@
       "id": "utils",
       "label": "Utils",
       "relativePath": "src/utils",
-      "totalFiles": 2,
+      "totalFiles": 5,
       "groups": [
         {
           "name": "root",
-          "fileCount": 2,
+          "fileCount": 5,
           "sampleFiles": [
+            "bulkDownload.ts",
             "idb.ts",
+            "imagePosition.ts",
             "reportPdfExport.ts"
           ]
         }
       ],
       "samples": [
+        "bulkDownload.ts",
         "idb.ts",
-        "reportPdfExport.ts"
+        "imagePosition.ts",
+        "reportPdfExport.ts",
+        "richText.ts"
       ]
     }
   ]

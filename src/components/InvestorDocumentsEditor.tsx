@@ -346,7 +346,7 @@ export default function InvestorDocumentsEditor() {
 
   return (
     <Box sx={{ maxWidth: 1000, mx: 'auto', p: { xs: 2, md: 4 } }}>
-      <PageUrlBanner url="/documentos-investidor" title="Página: Documentos de Apoio ao Investidor" />
+      <PageUrlBanner urls={{ path: '/documentos-investidor', label: 'Documentos de Apoio ao Investidor' }} />
 
       {/* Documentos */}
       <Box sx={{ mb: 6 }}>

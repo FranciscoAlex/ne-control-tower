@@ -12,6 +12,7 @@ import {
   DialogTitle,
   Divider,
   IconButton,
+  InputAdornment,
   LinearProgress,
   Paper,
   Slider,
@@ -26,7 +27,7 @@ import {
 import PageUrlBanner from './PageUrlBanner';
 import SharedFilePicker from './SharedFilePicker';
 import MarkdownRenderer from './MarkdownRenderer';
-import { BarChart2, Check, ChevronDown, ChevronRight, FileText, Pencil, Plus, Trash2, TrendingUp, Upload, X } from 'lucide-react';
+import { BarChart2, Check, ChevronDown, ChevronRight, FileText, Pencil, Plus, Search, Trash2, TrendingUp, Upload, X } from 'lucide-react';
 import { RefreshCw } from 'lucide-react';
 
 const KPI_COLORS = ['#164993', '#e63c2e', '#f59e0b', '#10b981', '#8b5cf6', '#06b6d4'];
@@ -55,10 +56,12 @@ type GovernanceReport = {
 // 'Relatório Anual'     → /relatorio-contas
 // 'Relatório Semestral' → /relatorio-semestral
 // 'Relatório Trimestral'→ /relatorio-trimestral
+// 'Fundo de Pensões'    → /fundo-pensoes
 const STATEMENT_TYPES = [
   'Relatório Anual',
   'Relatório Semestral',
   'Relatório Trimestral',
+  'Fundo de Pensões',
   'Demonstração Financeira',
   'Relatório de Auditoria',
   'Outro',
@@ -68,6 +71,7 @@ const STATEMENT_TYPE_PAGE: Record<string, string> = {
   'Relatório Anual':       '→ /relatorio-contas',
   'Relatório Semestral':   '→ /relatorio-semestral',
   'Relatório Trimestral':  '→ /relatorio-trimestral',
+  'Fundo de Pensões':      '→ /fundo-pensoes',
   'Demonstração Financeira': '→ arquivo geral',
   'Relatório de Auditoria':  '→ arquivo geral',
   'Outro':                   '→ arquivo geral',
@@ -79,6 +83,7 @@ const STATEMENT_TYPE_COLORS: Record<string, { border: string; chipBg: string; ch
   'Relatório Anual':         { border: '#3b82f6', chipBg: '#eff6ff', chipText: '#1d4ed8' },
   'Relatório Semestral':     { border: '#10b981', chipBg: '#f0fdf4', chipText: '#065f46' },
   'Relatório Trimestral':    { border: '#f59e0b', chipBg: '#fffbeb', chipText: '#b45309' },
+  'Fundo de Pensões':        { border: '#0ea5e9', chipBg: '#f0f9ff', chipText: '#0369a1' },
   'Demonstração Financeira': { border: '#6366f1', chipBg: '#eef2ff', chipText: '#4338ca' },
   'Relatório de Auditoria':  { border: '#8b5cf6', chipBg: '#f5f3ff', chipText: '#6d28d9' },
   'Outro':                   { border: '#94a3b8', chipBg: '#f1f5f9', chipText: '#475569' },
@@ -1143,6 +1148,160 @@ function DestaqueEditor() {
   );
 }
 
+// ---- Document list filters (search, year, language, sort) ----
+type DocSort = 'year-desc' | 'year-asc' | 'title-asc' | 'title-desc' | 'added-desc' | 'added-asc';
+type DocFilters = { query: string; year: string; lang: string; sort: DocSort };
+const DOC_FILTERS_DEFAULT: DocFilters = { query: '', year: 'all', lang: 'all', sort: 'year-desc' };
+const DOC_SORTS: { value: DocSort; label: string }[] = [
+  { value: 'year-desc', label: 'Ano (mais recente primeiro)' },
+  { value: 'year-asc', label: 'Ano (mais antigo primeiro)' },
+  { value: 'title-asc', label: 'Título (A–Z)' },
+  { value: 'title-desc', label: 'Título (Z–A)' },
+  { value: 'added-desc', label: 'Adicionados recentemente' },
+  { value: 'added-asc', label: 'Adicionados primeiro' },
+];
+
+const foldText = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+const byTitle = (a: string, b: string) => (a || '').trim().localeCompare((b || '').trim(), 'pt', { sensitivity: 'base', numeric: true });
+
+function filterAndSortDocs<T extends { id?: number; title: string; language: string }>(docs: T[], yearOf: (d: T) => number, f: DocFilters): T[] {
+  const q = foldText(f.query);
+  const list = docs.filter(d =>
+    (!q || foldText(d.title || '').includes(q)) &&
+    (f.year === 'all' || String(yearOf(d)) === f.year) &&
+    (f.lang === 'all' || (d.language || '').toUpperCase() === f.lang));
+  const sign = f.sort.endsWith('asc') ? 1 : -1;
+  return list.sort((a, b) => {
+    if (f.sort.startsWith('title')) return sign * byTitle(a.title, b.title) || yearOf(b) - yearOf(a);
+    if (f.sort.startsWith('added')) return sign * ((a.id ?? 0) - (b.id ?? 0));   // ids grow with each upload
+    return sign * (yearOf(a) - yearOf(b)) || byTitle(a.title, b.title);
+  });
+}
+
+function DocListToolbar({ docs, filters, onChange, shown }: {
+  docs: { year: number; language: string }[];
+  filters: DocFilters;
+  onChange: (f: DocFilters) => void;
+  shown: number;
+}) {
+  const years = Array.from(new Set(docs.map(d => d.year))).sort((a, b) => b - a);
+  const languages = Array.from(new Set(docs.map(d => (d.language || '').toUpperCase()).filter(Boolean))).sort();
+  const filtering = filters.query !== '' || filters.year !== 'all' || filters.lang !== 'all';
+  const set = (patch: Partial<DocFilters>) => onChange({ ...filters, ...patch });
+  return (
+    <Paper elevation={0} sx={{ p: 1.5, mb: 2, borderRadius: 3, border: '1px solid #e2e8f0' }}>
+      <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5} alignItems={{ xs: 'stretch', md: 'center' }}>
+        <TextField
+          size="small"
+          placeholder="Pesquisar por título..."
+          value={filters.query}
+          onChange={e => set({ query: e.target.value })}
+          InputProps={{ startAdornment: <InputAdornment position="start"><Search size={15} color="#94a3b8" /></InputAdornment> }}
+          sx={{ flex: 1, minWidth: 200 }}
+        />
+        <TextField select size="small" label="Ano" value={filters.year} onChange={e => set({ year: e.target.value })} SelectProps={{ native: true }} sx={{ minWidth: 120 }}>
+          <option value="all">Todos</option>
+          {years.map(y => <option key={y} value={String(y)}>{y}</option>)}
+        </TextField>
+        {languages.length > 1 && (
+          <TextField select size="small" label="Idioma" value={filters.lang} onChange={e => set({ lang: e.target.value })} SelectProps={{ native: true }} sx={{ minWidth: 110 }}>
+            <option value="all">Todos</option>
+            {languages.map(l => <option key={l} value={l}>{l}</option>)}
+          </TextField>
+        )}
+        <TextField select size="small" label="Ordenar por" value={filters.sort} onChange={e => set({ sort: e.target.value as DocSort })} SelectProps={{ native: true }} sx={{ minWidth: 230 }}>
+          {DOC_SORTS.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
+        </TextField>
+        <Stack direction="row" spacing={1} alignItems="center" justifyContent="space-between">
+          <Typography variant="caption" sx={{ color: '#64748b', fontWeight: 600, whiteSpace: 'nowrap' }}>
+            {filtering ? `${shown} de ${docs.length} documentos` : `${docs.length} documentos`}
+          </Typography>
+          {filtering && (
+            <Button size="small" startIcon={<X size={14} />} onClick={() => onChange({ ...DOC_FILTERS_DEFAULT, sort: filters.sort })} sx={{ textTransform: 'none', fontWeight: 700 }}>
+              Limpar
+            </Button>
+          )}
+        </Stack>
+      </Stack>
+    </Paper>
+  );
+}
+
+// Order of the documents on the site's /fundo-pensoes page — stored in card-visuals (pensionFundSort)
+function PensionSortSetting() {
+  const [value, setValue] = useState<'upload' | 'alpha' | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [msg, setMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  useEffect(() => {
+    fetch(`${API_BASE}/card-visuals`)
+      .then(r => r.json())
+      .then(d => setValue(d?.pensionFundSort === 'alpha' ? 'alpha' : 'upload'))
+      .catch(() => setValue(null));
+  }, []);
+
+  const save = async (next: 'upload' | 'alpha') => {
+    const previous = value;
+    setValue(next);
+    setSaving(true);
+    try {
+      // Re-read and merge so the other card-visuals settings stay as they are
+      const current = await fetch(`${API_BASE}/card-visuals`).then(r => {
+        if (!r.ok) throw new Error();
+        return r.json();
+      });
+      const res = await fetch(`${API_BASE}/card-visuals`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...current, pensionFundSort: next }),
+      });
+      if (!res.ok) throw new Error();
+      setMsg({ type: 'success', text: next === 'alpha' ? 'O site mostra agora os documentos por ordem alfabética (A–Z).' : 'O site mostra agora os documentos pela ordem de carregamento.' });
+    } catch {
+      setValue(previous);
+      setMsg({ type: 'error', text: 'Erro ao guardar a ordem dos documentos.' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Paper elevation={0} sx={{ p: 2, mb: 2, borderRadius: 3, border: '1px solid #bae6fd', bgcolor: '#f0f9ff' }}>
+      <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5} alignItems={{ xs: 'stretch', md: 'center' }}>
+        <Box sx={{ flex: 1 }}>
+          <Typography variant="subtitle2" sx={{ fontWeight: 800, color: '#0369a1' }}>Ordem no site (/fundo-pensoes)</Typography>
+          <Typography variant="caption" sx={{ color: '#64748b' }}>
+            Como os documentos aparecem dentro de cada ano na página pública. A lista abaixo tem a sua própria ordenação.
+          </Typography>
+        </Box>
+        <TextField
+          select
+          size="small"
+          label="Ordem dos documentos"
+          value={value ?? ''}
+          disabled={value === null || saving}
+          onChange={e => save(e.target.value as 'upload' | 'alpha')}
+          SelectProps={{ native: true }}
+          sx={{ minWidth: 240 }}
+        >
+          {value === null && <option value="">A carregar…</option>}
+          <option value="upload">Ordem de carregamento</option>
+          <option value="alpha">Alfabética (A–Z)</option>
+        </TextField>
+        {saving && <CircularProgress size={18} />}
+      </Stack>
+      {msg && <Alert severity={msg.type} onClose={() => setMsg(null)} sx={{ mt: 1.5, borderRadius: 2 }}>{msg.text}</Alert>}
+    </Paper>
+  );
+}
+
+const NoMatchingDocs = ({ onClear }: { onClear: () => void }) => (
+  <Paper elevation={0} sx={{ p: 5, textAlign: 'center', borderRadius: 4, border: '2px dashed #e2e8f0' }}>
+    <Typography variant="body2" sx={{ color: '#94a3b8', mb: 1.5 }}>Nenhum documento corresponde aos filtros.</Typography>
+    <Button size="small" onClick={onClear} sx={{ textTransform: 'none', fontWeight: 700 }}>Limpar filtros</Button>
+  </Paper>
+);
+
 // ---- Main Editor ----
 export default function RelatoriosEditor() {
   const [tab, setTab] = useState(0);
@@ -1151,6 +1310,8 @@ export default function RelatoriosEditor() {
   const [loading, setLoading] = useState(true);
   const [msg, setMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [showNew, setShowNew] = useState(false);
+  const [filters, setFilters] = useState<DocFilters>(DOC_FILTERS_DEFAULT);
+  const clearFilters = () => setFilters(f => ({ ...DOC_FILTERS_DEFAULT, sort: f.sort }));
 
   const load = async () => {
     setLoading(true);
@@ -1217,7 +1378,7 @@ export default function RelatoriosEditor() {
         <Box>
           <Typography variant="body2" sx={{ color: '#64748b', mt: 0.5 }}>Demonstrações financeiras e relatórios de governação corporativa.</Typography>
         </Box>
-        {tab !== 3 && tab !== 4 && (
+        {tab !== 4 && tab !== 5 && (
           <Button variant="contained" startIcon={<Plus size={16} />} onClick={() => setShowNew(v => !v)} sx={{ borderRadius: 3, fontWeight: 700, textTransform: 'none' }}>Novo Documento</Button>
         )}
       </Stack>
@@ -1232,6 +1393,7 @@ export default function RelatoriosEditor() {
             { label: 'Relatório Anual', page: '/relatorio-contas', color: '#3b82f6', bg: '#eff6ff' },
             { label: 'Relatório Semestral', page: '/relatorio-semestral', color: '#10b981', bg: '#f0fdf4' },
             { label: 'Relatório Trimestral', page: '/relatorio-trimestral', color: '#f59e0b', bg: '#fffbeb' },
+            { label: 'Fundo de Pensões', page: '/fundo-pensoes', color: '#0ea5e9', bg: '#f0f9ff' },
           ].map(r => (
             <Stack key={r.label} direction="row" alignItems="center" spacing={0.75} sx={{ px: 1.5, py: 0.75, borderRadius: 2, bgcolor: r.bg, border: `1px solid ${r.color}22` }}>
               <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: r.color, flexShrink: 0 }} />
@@ -1247,10 +1409,11 @@ export default function RelatoriosEditor() {
         { label: 'Relatórios Anuais', path: '/relatorio-contas' },
         { label: 'R. Trimestral', path: '/relatorio-trimestral' },
         { label: 'R. Semestral', path: '/relatorio-semestral' },
+        { label: 'Fundo de Pensões', path: '/fundo-pensoes' },
       ]} />
       {msg && <Alert severity={msg.type} onClose={() => setMsg(null)} sx={{ mb: 2, borderRadius: 2 }}>{msg.text}</Alert>}
 
-      <Tabs value={tab} onChange={(_, v) => { setTab(v); setShowNew(false); }} sx={{ mb: 3, '& .MuiTab-root': { fontWeight: 700, textTransform: 'none' } }}>
+      <Tabs value={tab} onChange={(_, v) => { setTab(v); setShowNew(false); clearFilters(); }} sx={{ mb: 3, '& .MuiTab-root': { fontWeight: 700, textTransform: 'none' } }}>
         <Tab label={
           <Stack direction="row" spacing={1} alignItems="center">
             <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: '#3b82f6' }} />
@@ -1272,36 +1435,54 @@ export default function RelatoriosEditor() {
             <Chip label={statements.filter(s => s.statementType === 'Relatório Trimestral').length} size="small" sx={{ height: 18, fontSize: '0.65rem', fontWeight: 700, bgcolor: '#fffbeb', color: '#b45309' }} />
           </Stack>
         } />
+        <Tab label={
+          <Stack direction="row" spacing={1} alignItems="center">
+            <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: '#0ea5e9' }} />
+            <span>Fundo de Pensões</span>
+            <Chip label={statements.filter(s => s.statementType === 'Fundo de Pensões').length} size="small" sx={{ height: 18, fontSize: '0.65rem', fontWeight: 700, bgcolor: '#f0f9ff', color: '#0369a1' }} />
+          </Stack>
+        } />
         <Tab label={<Stack direction="row" spacing={1} alignItems="center"><span>Governação</span><Chip label={govReports.length} size="small" sx={{ height: 18, fontSize: '0.65rem', fontWeight: 700, bgcolor: '#f1f5f9', color: '#64748b' }} /></Stack>} />
         <Tab label="🔵 Destaque + Métricas KPI" />
       </Tabs>
 
-      {tab === 4 ? (
+      {tab === 5 ? (
         <DestaqueEditor />
-      ) : tab === 3 ? (
+      ) : tab === 4 ? (
         <>
           {loading
             ? <Stack alignItems="center" sx={{ py: 8 }}><CircularProgress /></Stack>
             : govReports.length === 0
               ? <Paper sx={{ p: 6, textAlign: 'center', borderRadius: 4 }}><Typography variant="body2" sx={{ color: '#94a3b8' }}>Sem relatórios de governação.</Typography></Paper>
-              : <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', lg: '1fr 1fr 1fr' }, gap: 2 }}>
-                  {govReports.map(r => <GovReportCard key={r.id} item={r} onSave={saveGovReport} onDelete={deleteGovReport} />)}
-                </Box>
+              : (() => {
+                  const shown = filterAndSortDocs(govReports, r => r.reportYear, filters);
+                  return (
+                    <>
+                      <DocListToolbar docs={govReports.map(r => ({ year: r.reportYear, language: r.language }))} filters={filters} onChange={setFilters} shown={shown.length} />
+                      {shown.length === 0
+                        ? <NoMatchingDocs onClear={clearFilters} />
+                        : <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', lg: '1fr 1fr 1fr' }, gap: 2 }}>
+                            {shown.map(r => <GovReportCard key={r.id} item={r} onSave={saveGovReport} onDelete={deleteGovReport} />)}
+                          </Box>}
+                    </>
+                  );
+                })()
           }
           {showNew && <NewGovReportForm onSubmit={createGovReport} onCancel={() => setShowNew(false)} />}
         </>
       ) : (
         <>
+          {tab === 3 && <PensionSortSetting />}
           {/* Page-scoped "new document" form */}
           {showNew && (() => {
-            const typeMap: Record<number, string> = { 0: 'Relatório Anual', 1: 'Relatório Semestral', 2: 'Relatório Trimestral' };
+            const typeMap: Record<number, string> = { 0: 'Relatório Anual', 1: 'Relatório Semestral', 2: 'Relatório Trimestral', 3: 'Fundo de Pensões' };
             return <NewStatementForm key={tab} defaultType={typeMap[tab]} onSubmit={createStatement} onCancel={() => setShowNew(false)} />;
           })()}
 
           {loading
             ? <Stack alignItems="center" sx={{ py: 8 }}><CircularProgress /></Stack>
             : (() => {
-                const typeMap: Record<number, string> = { 0: 'Relatório Anual', 1: 'Relatório Semestral', 2: 'Relatório Trimestral' };
+                const typeMap: Record<number, string> = { 0: 'Relatório Anual', 1: 'Relatório Semestral', 2: 'Relatório Trimestral', 3: 'Fundo de Pensões' };
                 const filtered = statements.filter(s => s.statementType === typeMap[tab]);
                 if (filtered.length === 0 && !showNew) return (
                   <Paper sx={{ p: 6, textAlign: 'center', borderRadius: 4, border: '2px dashed #e2e8f0' }}>
@@ -1314,10 +1495,16 @@ export default function RelatoriosEditor() {
                   </Paper>
                 );
                 if (filtered.length === 0) return null;
+                const shown = filterAndSortDocs(filtered, s => s.year, filters);
                 return (
-                  <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', lg: '1fr 1fr 1fr' }, gap: 2 }}>
-                    {filtered.map(s => <StatementCard key={s.id} item={s} onSave={saveStatement} onDelete={deleteStatement} />)}
-                  </Box>
+                  <>
+                    <DocListToolbar docs={filtered} filters={filters} onChange={setFilters} shown={shown.length} />
+                    {shown.length === 0
+                      ? <NoMatchingDocs onClear={clearFilters} />
+                      : <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', lg: '1fr 1fr 1fr' }, gap: 2 }}>
+                          {shown.map(s => <StatementCard key={s.id} item={s} onSave={saveStatement} onDelete={deleteStatement} />)}
+                        </Box>}
+                  </>
                 );
               })()
           }

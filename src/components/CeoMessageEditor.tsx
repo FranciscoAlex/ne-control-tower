@@ -12,6 +12,7 @@ import {
 } from '@mui/material';
 import { Save } from 'lucide-react';
 import {
+  EditorProvider,
   Editor,
   BtnBold,
   BtnItalic,
@@ -239,23 +240,25 @@ export default function CeoMessageEditor() {
                 '& .rsw-ce p': { mt: 0, mb: '0.75em' },
               }}
             >
-              <Editor
-                value={data.bodyText}
-                onChange={(e) => setData(prev => ({ ...prev, bodyText: e.target.value }))}
-              >
-                <Toolbar>
-                  <BtnBold />
-                  <BtnItalic />
-                  <BtnUnderline />
-                  <BtnStrikeThrough />
-                  <Separator />
-                  <BtnNumberedList />
-                  <BtnBulletList />
-                  <Separator />
-                  <BtnClearFormatting />
-                  <HtmlButton />
-                </Toolbar>
-              </Editor>
+              <EditorProvider>
+                <Editor
+                  value={data.bodyText}
+                  onChange={(e) => setData(prev => ({ ...prev, bodyText: e.target.value }))}
+                >
+                  <Toolbar>
+                    <BtnBold />
+                    <BtnItalic />
+                    <BtnUnderline />
+                    <BtnStrikeThrough />
+                    <Separator />
+                    <BtnNumberedList />
+                    <BtnBulletList />
+                    <Separator />
+                    <BtnClearFormatting />
+                    <HtmlButton />
+                  </Toolbar>
+                </Editor>
+              </EditorProvider>
             </Box>
             <Typography variant="caption" sx={{ color: 'text.secondary', mt: 0.5, display: 'block' }}>
               Use a barra de ferramentas para negrito, itálico, listas e parágrafos separados.

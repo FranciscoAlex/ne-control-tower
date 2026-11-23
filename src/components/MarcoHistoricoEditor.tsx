@@ -421,7 +421,7 @@ export default function MarcoHistoricoEditor() {
           <Pencil size={16} /> Configuração de Títulos da Página
         </Typography>
         <Grid container spacing={3} alignItems="flex-end">
-          <Grid item xs={12} md={5}>
+          <Grid size={{ xs: 12, md: 5 }}>
             <TextField
               fullWidth
               label="Label da Jornada (Eyebrow)"
@@ -431,7 +431,7 @@ export default function MarcoHistoricoEditor() {
               size="small"
             />
           </Grid>
-          <Grid item xs={12} md={5}>
+          <Grid size={{ xs: 12, md: 5 }}>
             <TextField
               fullWidth
               label="Título da História"
@@ -441,7 +441,7 @@ export default function MarcoHistoricoEditor() {
               size="small"
             />
           </Grid>
-          <Grid item xs={12} md={2}>
+          <Grid size={{ xs: 12, md: 2 }}>
             <Button
               fullWidth
               variant="contained"
@@ -475,7 +475,7 @@ export default function MarcoHistoricoEditor() {
       ) : (
         <Grid container spacing={2}>
           {milestones.map((m, idx) => (
-            <Grid key={m.id} item xs={12} sm={6} md={4}>
+            <Grid key={m.id} size={{ xs: 12, sm: 6, md: 4 }}>
               <Box sx={{ position: 'relative', height: '100%' }}>
                 <MilestoneGridCard
                   item={m}

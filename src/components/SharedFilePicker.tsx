@@ -31,6 +31,7 @@ import {
   Typography,
 } from '@mui/material';
 import { FileText, Image as ImageIcon, RefreshCw, Upload, X, Trash2 } from 'lucide-react';
+import LazyImage from './LazyImage';
 
 const API_BASE = `${import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api/v1'}/investor-content`;
 
@@ -53,6 +54,8 @@ type Props = {
   title?: string;
   /** Pre-fill the search box (e.g. when replacing an existing file) */
   initialSearch?: string;
+  /** Which tab to open on: 0 = Todos, 1 = Imagens, 2 = Documentos */
+  defaultTab?: number;
 };
 
 const getExt = (name: string) =>
@@ -68,8 +71,8 @@ const fmtBytes = (v?: string) => {
   return `${(b / (1024 * 1024)).toFixed(1)} MB`;
 };
 
-export default function SharedFilePicker({ open, onClose, onSelect, title = 'Biblioteca', initialSearch }: Props) {
-  const [tab, setTab] = useState(0);
+export default function SharedFilePicker({ open, onClose, onSelect, title = 'Biblioteca', initialSearch, defaultTab = 0 }: Props) {
+  const [tab, setTab] = useState(defaultTab);
   const [images, setImages] = useState<PickedFile[]>([]);
   const [docs, setDocs] = useState<PickedFile[]>([]);
   const [loading, setLoading] = useState(false);
@@ -100,6 +103,7 @@ export default function SharedFilePicker({ open, onClose, onSelect, title = 'Bib
   useEffect(() => {
     if (open) {
       setSearch(initialSearch ?? '');
+      setTab(defaultTab);
       setUploadMsg(null);
       loadAll();
     }
@@ -309,8 +313,7 @@ export default function SharedFilePicker({ open, onClose, onSelect, title = 'Bib
                     }}
                   >
                     {isImage ? (
-                      <Box component="img" src={item.url} alt={item.name}
-                        sx={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                      <LazyImage src={item.url} alt={item.name} fit="contain" padding={5} />
                     ) : (
                       <Stack spacing={0.5} alignItems="center">
                         <FileText size={26} color="#475569" />
