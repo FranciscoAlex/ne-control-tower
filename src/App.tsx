@@ -102,6 +102,7 @@ import LegislacaoEditor from './components/LegislacaoEditor';
 import FinancialDashboardEditor from './components/FinancialDashboardEditor';
 import MacroIndicatorsEditor from './components/MacroIndicatorsEditor';
 import BackupManager from './components/BackupManager';
+import UserManager from './components/UserManager';
 import NewsletterEditor from './components/NewsletterEditor';
 import logoEnsaSrc from './assets/logo_ensa.png';
 
@@ -1093,6 +1094,7 @@ function SettingsDialog({ open, onClose, onLogout }: { open: boolean; onClose: (
       >
         <Tab label="Conta" sx={{ textTransform: 'none', fontWeight: 700, fontSize: 13 }} />
         <Tab label="Backups da Base de Dados" icon={<DatabaseBackup size={15} />} iconPosition="start" sx={{ textTransform: 'none', fontWeight: 700, fontSize: 13 }} />
+        <Tab label="Utilizadores" sx={{ textTransform: 'none', fontWeight: 700, fontSize: 13 }} />
       </Tabs>
 
       <DialogContent sx={{ p: 0 }}>
@@ -1140,6 +1142,11 @@ function SettingsDialog({ open, onClose, onLogout }: { open: boolean; onClose: (
         {tab === 1 && (
           <Box sx={{ p: 3 }}>
             <BackupManager />
+          </Box>
+        )}
+        {tab === 2 && (
+          <Box sx={{ p: 3 }}>
+            <UserManager />
           </Box>
         )}
       </DialogContent>
